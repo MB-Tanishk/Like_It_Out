@@ -70,6 +70,9 @@ export async function GET(request: Request) {
   }
 
   const profile = await fetchInstagramProfile(exchanged.accessToken, exchanged.userId);
+  if (!profile.userId) {
+    return redirectToProfile(request, "failed");
+  }
 
   // Prevent linking the same Instagram account to a different Like It Out member.
   const { data: existingOwner } = await admin

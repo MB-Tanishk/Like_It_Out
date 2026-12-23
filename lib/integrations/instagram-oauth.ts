@@ -1,8 +1,9 @@
 import { createHash, randomBytes } from "node:crypto";
 import { getAppOrigin } from "@/lib/supabase/config";
 
-export const INSTAGRAM_OAUTH_SCOPE = "instagram_business_basic";
+export const INSTAGRAM_OAUTH_SCOPE = "instagram_basic,pages_show_list";
 export const INSTAGRAM_STATE_TTL_MS = 10 * 60 * 1000;
+const GRAPH_VERSION = "v22.0";
 
 export type InstagramOAuthConfig = {
   clientId: string;
@@ -17,8 +18,8 @@ export type InstagramProfile = {
 };
 
 export function getInstagramOAuthConfig(requestUrl?: string): InstagramOAuthConfig | null {
-  const clientId = (process.env.INSTAGRAM_APP_ID ?? process.env.META_APP_ID)?.trim();
-  const clientSecret = (process.env.INSTAGRAM_APP_SECRET ?? process.env.META_APP_SECRET)?.trim();
+  const clientId = (process.env.META_APP_ID ?? process.env.INSTAGRAM_APP_ID)?.trim();
+  const clientSecret = (process.env.META_APP_SECRET ?? process.env.INSTAGRAM_APP_SECRET)?.trim();
   if (!clientId || !clientSecret) return null;
 
   const origin = getAppOrigin()?.origin ?? (requestUrl ? new URL(requestUrl).origin : null);
@@ -40,7 +41,7 @@ export function hashOAuthState(state: string) {
 }
 
 export function buildInstagramAuthorizeUrl(config: InstagramOAuthConfig, state: string) {
-  const url = new URL("https://www.instagram.com/oauth/authorize");
+  const url = new URL(`https://www.facebook.com/${GRAPH_VERSION}/dialog/oauth`);
   url.searchParams.set("client_id", config.clientId);
   url.searchParams.set("redirect_uri", config.redirectUri);
   url.searchParams.set("response_type", "code");
@@ -50,39 +51,28 @@ export function buildInstagramAuthorizeUrl(config: InstagramOAuthConfig, state: 
 }
 
 /**
- * Exchanges an authorization code for a short-lived Instagram token on the server.
+ * Exchanges an authorization code for a Meta user access token on the server.
  * Never logs or returns the token beyond immediate profile lookup.
  */
 export async function exchangeInstagramCode(
   config: InstagramOAuthConfig,
   code: string,
 ): Promise<{ ok: true; accessToken: string; userId: string } | { ok: false; error: string }> {
-  const body = new URLSearchParams({
-    client_id: config.clientId,
-    client_secret: config.clientSecret,
-    grant_type: "authorization_code",
-    redirect_uri: config.redirectUri,
-    code,
-  });
+  const url = new URL(`https://graph.facebook.com/${GRAPH_VERSION}/oauth/access_token`);
+  url.searchParams.set("client_id", config.clientId);
+  url.searchParams.set("client_secret", config.clientSecret);
+  url.searchParams.set("redirect_uri", config.redirectUri);
+  url.searchParams.set("code", code);
 
   try {
-    const response = await fetch("https://api.instagram.com/oauth/access_token", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body,
-      cache: "no-store",
-    });
+    const response = await fetch(url.href, { cache: "no-store" });
     if (!response.ok) return { ok: false, error: "token_exchange_failed" };
 
-    const data = (await response.json()) as { access_token?: unknown; user_id?: unknown };
+    const data = (await response.json()) as { access_token?: unknown };
     const accessToken = typeof data.access_token === "string" ? data.access_token.trim() : "";
-    const userId =
-      typeof data.user_id === "string" || typeof data.user_id === "number"
-        ? String(data.user_id).trim()
-        : "";
-    if (!accessToken || !userId) return { ok: false, error: "invalid_token_response" };
+    if (!accessToken) return { ok: false, error: "invalid_token_response" };
 
-    return { ok: true, accessToken, userId };
+    return { ok: true, accessToken, userId: "" };
   } catch {
     return { ok: false, error: "token_exchange_network_error" };
   }
@@ -93,33 +83,41 @@ export async function fetchInstagramProfile(
   fallbackUserId: string,
 ): Promise<InstagramProfile> {
   try {
-    const url = new URL("https://graph.instagram.com/v22.0/me");
-    url.searchParams.set("fields", "user_id,username,account_type");
-    url.searchParams.set("access_token", accessToken);
+    const accountsUrl = new URL(`https://graph.facebook.com/${GRAPH_VERSION}/me/accounts`);
+    accountsUrl.searchParams.set("fields", "id,name,instagram_business_account{id,username}");
+    accountsUrl.searchParams.set("access_token", accessToken);
 
-    const response = await fetch(url.href, { cache: "no-store" });
-    if (!response.ok) {
-      return { userId: fallbackUserId, username: null, accountType: null };
+    const accountsRes = await fetch(accountsUrl.href, { cache: "no-store" });
+    if (accountsRes.ok) {
+      const payload = (await accountsRes.json()) as {
+        data?: Array<{
+          instagram_business_account?: { id?: unknown; username?: unknown };
+        }>;
+      };
+      const linked = payload.data?.find(
+        (page) => page.instagram_business_account && page.instagram_business_account.id,
+      )?.instagram_business_account;
+      if (linked?.id) {
+        return {
+          userId: String(linked.id).trim(),
+          username: typeof linked.username === "string" && linked.username.trim() ? linked.username.trim() : null,
+          accountType: "BUSINESS",
+        };
+      }
     }
 
-    const data = (await response.json()) as {
-      user_id?: unknown;
-      id?: unknown;
-      username?: unknown;
-      account_type?: unknown;
-    };
-    const userId =
-      typeof data.user_id === "string" || typeof data.user_id === "number"
-        ? String(data.user_id).trim()
-        : typeof data.id === "string" || typeof data.id === "number"
-          ? String(data.id).trim()
-          : fallbackUserId;
-    const username = typeof data.username === "string" && data.username.trim() ? data.username.trim() : null;
-    const accountType =
-      typeof data.account_type === "string" && data.account_type.trim() ? data.account_type.trim() : null;
-
-    return { userId, username, accountType };
+    const meUrl = new URL(`https://graph.facebook.com/${GRAPH_VERSION}/me`);
+    meUrl.searchParams.set("fields", "id,name");
+    meUrl.searchParams.set("access_token", accessToken);
+    const meRes = await fetch(meUrl.href, { cache: "no-store" });
+    if (meRes.ok) {
+      const me = (await meRes.json()) as { id?: unknown; name?: unknown };
+      const id = typeof me.id === "string" || typeof me.id === "number" ? String(me.id).trim() : fallbackUserId;
+      const name = typeof me.name === "string" && me.name.trim() ? me.name.trim() : null;
+      return { userId: id, username: name, accountType: "META" };
+    }
   } catch {
-    return { userId: fallbackUserId, username: null, accountType: null };
+    // Fall through to fallback ID below.
   }
+  return { userId: fallbackUserId, username: null, accountType: null };
 }
