@@ -1,6 +1,13 @@
-import { jsonResponse } from "@/lib/http/member-api";
-import { getAppOrigin } from "@/lib/supabase/config";
 import { NextResponse } from "next/server";
+import {
+  exchangeInstagramCode,
+  fetchInstagramProfile,
+  getInstagramOAuthConfig,
+  hashOAuthState,
+} from "@/lib/integrations/instagram-oauth";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { getAppOrigin } from "@/lib/supabase/config";
+import { createSupabaseClient } from "@/lib/supabase/server";
 
 function redirectToProfile(request: Request, status: string) {
   const origin = getAppOrigin()?.origin ?? new URL(request.url).origin;
@@ -11,30 +18,89 @@ function redirectToProfile(request: Request, status: string) {
 
 /**
  * OAuth callback endpoint for optional Instagram account linking.
- * Fails closed until Phase 4 single-use state storage, token exchange,
- * and provider account linking are enabled.
+ * Verifies single-use state bound to the signed-in member, exchanges the code
+ * server-side, and stores only provider identity metadata (no raw tokens).
  */
 export async function GET(request: Request) {
   const url = new URL(request.url);
-  const error = url.searchParams.get("error")?.trim();
-  if (error) {
+  if (url.searchParams.get("error")?.trim()) {
     return redirectToProfile(request, "denied");
   }
 
   const code = url.searchParams.get("code")?.trim();
   const state = url.searchParams.get("state")?.trim();
   if (!code || !state) {
-    return jsonResponse({ error: "missing_oauth_parameters" }, 400);
+    return redirectToProfile(request, "invalid");
   }
 
-  const hasConfig =
-    Boolean(process.env.META_APP_ID?.trim() || process.env.INSTAGRAM_APP_ID?.trim()) &&
-    Boolean(process.env.META_APP_SECRET?.trim() || process.env.INSTAGRAM_APP_SECRET?.trim());
-  if (!hasConfig) {
-    return jsonResponse({ error: "instagram_oauth_unconfigured" }, 503);
+  const client = await createSupabaseClient();
+  const config = getInstagramOAuthConfig(request.url);
+  const admin = createSupabaseAdminClient();
+  if (!client || !config || !admin) {
+    return redirectToProfile(request, "unconfigured");
   }
 
-  // Phase 4 state verification, server-side code exchange, and account linking attach here.
-  // Never echo OAuth codes or state back in responses or logs.
-  return jsonResponse({ error: "instagram_oauth_not_enabled" }, 503);
+  const { data: userData } = await client.auth.getUser();
+  if (!userData.user) {
+    return redirectToProfile(request, "expired");
+  }
+
+  const nowIso = new Date().toISOString();
+  const stateHash = hashOAuthState(state);
+
+  // Atomically consume single-use state bound to the signed-in member.
+  const { data: consumedState, error: stateError } = await admin
+    .from("oauth_states")
+    .update({ consumed_at: nowIso })
+    .eq("state_hash", stateHash)
+    .eq("user_id", userData.user.id)
+    .eq("provider", "instagram")
+    .is("consumed_at", null)
+    .gt("expires_at", nowIso)
+    .select("state_hash")
+    .maybeSingle();
+
+  if (stateError || !consumedState) {
+    return redirectToProfile(request, "expired");
+  }
+
+  const exchanged = await exchangeInstagramCode(config, code);
+  if (!exchanged.ok) {
+    return redirectToProfile(request, "failed");
+  }
+
+  const profile = await fetchInstagramProfile(exchanged.accessToken, exchanged.userId);
+
+  // Prevent linking the same Instagram account to a different Like It Out member.
+  const { data: existingOwner } = await admin
+    .from("social_connections")
+    .select("user_id")
+    .eq("provider", "instagram")
+    .eq("provider_user_id", profile.userId)
+    .maybeSingle();
+
+  if (existingOwner && existingOwner.user_id !== userData.user.id) {
+    return redirectToProfile(request, "duplicate");
+  }
+
+  const { error: upsertError } = await admin.from("social_connections").upsert(
+    {
+      user_id: userData.user.id,
+      provider: "instagram",
+      provider_user_id: profile.userId,
+      provider_username: profile.username,
+      account_type: profile.accountType,
+      updated_at: nowIso,
+    },
+    { onConflict: "user_id,provider" },
+  );
+
+  if (upsertError) {
+    if (upsertError.code === "23505") {
+      return redirectToProfile(request, "duplicate");
+    }
+    return redirectToProfile(request, "failed");
+  }
+
+  return redirectToProfile(request, "connected");
 }

@@ -39,12 +39,22 @@ async function saveProfile(form: FormData) {
   redirect("/profile?status=saved");
 }
 
-export default async function ProfilePage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
+export default async function ProfilePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ status?: string; instagram?: string }>;
+}) {
   const { client, memberId } = await requireMember();
-  const { status } = await searchParams;
-  const [{ data, error }, authUser] = await Promise.all([
+  const { status, instagram } = await searchParams;
+  const [{ data, error }, authUser, igConnection] = await Promise.all([
     client.from("creator_profiles").select("*").eq("user_id", memberId).maybeSingle(),
     client.auth.getUser(),
+    client
+      .from("social_connections")
+      .select("provider_user_id, provider_username, account_type, connected_at")
+      .eq("user_id", memberId)
+      .eq("provider", "instagram")
+      .maybeSingle(),
   ]);
   const metadataProfile = readUserMetadataProfile(authUser.data.user?.user_metadata);
 
@@ -67,6 +77,20 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
           "password-mismatch": "Passwords did not match. Enter the same password twice.",
           unavailable: "Password update is temporarily unavailable. Try again.",
           "password-updated": "Password updated successfully.",
+        }}
+      />
+
+      <StatusMessage
+        status={instagram}
+        messages={{
+          connected: "Instagram account connected.",
+          disconnected: "Instagram account disconnected.",
+          denied: "Instagram connection was cancelled.",
+          duplicate: "That Instagram account is already linked to another Like It Out member.",
+          expired: "Your Instagram connection session expired. Try connecting again.",
+          invalid: "Invalid Instagram callback request. Try again.",
+          unconfigured: "Instagram linking is not configured on this environment yet.",
+          failed: "Could not complete Instagram connection. Try again.",
         }}
       />
 
@@ -117,6 +141,44 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
           <SubmitButton>Save profile</SubmitButton>
         </form>
       )}
+
+      <div className={`${ui.card} mt-6 grid max-w-[38rem] gap-3.5`}>
+        <div>
+          <h2 className={ui.sectionTitle}>Connected accounts</h2>
+          <p className="mt-1 mb-0 text-sm text-muted">
+            Optionally link your professional Instagram account (Business or Creator) to verify your handle. Public post
+            discovery works even without linking.
+          </p>
+        </div>
+        {igConnection.data ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-sky/40 px-4 py-3">
+            <div>
+              <p className="m-0 text-sm font-semibold">
+                Instagram{igConnection.data.provider_username ? ` · @${igConnection.data.provider_username}` : ""}
+              </p>
+              <p className="m-0 mt-0.5 text-xs text-muted">
+                {igConnection.data.account_type ? `${igConnection.data.account_type} account` : "Connected"} · ID{" "}
+                {igConnection.data.provider_user_id}
+              </p>
+            </div>
+            <form action="/api/integrations/meta/instagram/disconnect" method="post">
+              <SubmitButton variant="secondary" busy="Disconnecting…">
+                Disconnect
+              </SubmitButton>
+            </form>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-sky/40 px-4 py-3">
+            <div>
+              <p className="m-0 text-sm font-semibold">Instagram</p>
+              <p className="m-0 mt-0.5 text-xs text-muted">Not connected</p>
+            </div>
+            <a className={ui.btnSecondary} href="/api/integrations/meta/instagram/connect">
+              Connect Instagram
+            </a>
+          </div>
+        )}
+      </div>
 
       <div className={`${ui.card} mt-6 grid max-w-[38rem] gap-3.5`}>
         <div>

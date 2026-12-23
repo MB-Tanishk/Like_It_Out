@@ -140,6 +140,84 @@ export type Database = {
           },
         ];
       };
+      oauth_states: {
+        Row: {
+          consumed_at: string | null;
+          created_at: string;
+          expires_at: string;
+          provider: string;
+          state_hash: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          consumed_at?: string | null;
+          created_at?: string;
+          expires_at: string;
+          provider: string;
+          state_hash: string;
+          user_id: string;
+        };
+        Update: {
+          consumed_at?: string | null;
+          created_at?: string;
+          expires_at?: string;
+          provider?: string;
+          state_hash?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "oauth_states_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      social_connections: {
+        Row: {
+          account_type: string | null;
+          connected_at: string;
+          id: string;
+          provider: string;
+          provider_user_id: string;
+          provider_username: string | null;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          account_type?: string | null;
+          connected_at?: string;
+          id?: string;
+          provider: string;
+          provider_user_id: string;
+          provider_username?: string | null;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          account_type?: string | null;
+          connected_at?: string;
+          id?: string;
+          provider?: string;
+          provider_user_id?: string;
+          provider_username?: string | null;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "social_connections_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       reports: {
         Row: {
           assigned_to: string | null;
