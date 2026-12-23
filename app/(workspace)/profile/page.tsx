@@ -89,6 +89,8 @@ export default async function ProfilePage({
           duplicate: "That Instagram account is already linked to another Like It Out member.",
           expired: "Your Instagram connection session expired. Try connecting again.",
           invalid: "Invalid Instagram callback request. Try again.",
+          "no-instagram-account":
+            "No Instagram Business or Creator account linked to a Facebook Page was found. Link your Instagram account to a Facebook Page (and select it during approval) and try again.",
           unconfigured: "Instagram linking is not configured on this environment yet.",
           failed: "Could not complete Instagram connection. Try again.",
         }}

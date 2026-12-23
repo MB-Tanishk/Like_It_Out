@@ -80,44 +80,31 @@ export async function exchangeInstagramCode(
 
 export async function fetchInstagramProfile(
   accessToken: string,
-  fallbackUserId: string,
-): Promise<InstagramProfile> {
+): Promise<InstagramProfile | null> {
   try {
     const accountsUrl = new URL(`https://graph.facebook.com/${GRAPH_VERSION}/me/accounts`);
     accountsUrl.searchParams.set("fields", "id,name,instagram_business_account{id,username}");
     accountsUrl.searchParams.set("access_token", accessToken);
 
     const accountsRes = await fetch(accountsUrl.href, { cache: "no-store" });
-    if (accountsRes.ok) {
-      const payload = (await accountsRes.json()) as {
-        data?: Array<{
-          instagram_business_account?: { id?: unknown; username?: unknown };
-        }>;
-      };
-      const linked = payload.data?.find(
-        (page) => page.instagram_business_account && page.instagram_business_account.id,
-      )?.instagram_business_account;
-      if (linked?.id) {
-        return {
-          userId: String(linked.id).trim(),
-          username: typeof linked.username === "string" && linked.username.trim() ? linked.username.trim() : null,
-          accountType: "BUSINESS",
-        };
-      }
-    }
+    if (!accountsRes.ok) return null;
 
-    const meUrl = new URL(`https://graph.facebook.com/${GRAPH_VERSION}/me`);
-    meUrl.searchParams.set("fields", "id,name");
-    meUrl.searchParams.set("access_token", accessToken);
-    const meRes = await fetch(meUrl.href, { cache: "no-store" });
-    if (meRes.ok) {
-      const me = (await meRes.json()) as { id?: unknown; name?: unknown };
-      const id = typeof me.id === "string" || typeof me.id === "number" ? String(me.id).trim() : fallbackUserId;
-      const name = typeof me.name === "string" && me.name.trim() ? me.name.trim() : null;
-      return { userId: id, username: name, accountType: "META" };
-    }
+    const payload = (await accountsRes.json()) as {
+      data?: Array<{
+        instagram_business_account?: { id?: unknown; username?: unknown };
+      }>;
+    };
+    const linked = payload.data?.find(
+      (page) => page.instagram_business_account && page.instagram_business_account.id,
+    )?.instagram_business_account;
+    if (!linked?.id) return null;
+
+    return {
+      userId: String(linked.id).trim(),
+      username: typeof linked.username === "string" && linked.username.trim() ? linked.username.trim() : null,
+      accountType: "BUSINESS",
+    };
   } catch {
-    // Fall through to fallback ID below.
+    return null;
   }
-  return { userId: fallbackUserId, username: null, accountType: null };
 }
