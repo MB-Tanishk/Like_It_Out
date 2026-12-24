@@ -87,9 +87,14 @@ async function setState(form: FormData) {
   redirect(data && !error ? "/listings?status=updated" : "/listings?status=failed");
 }
 
-export default async function ListingsPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
+export default async function ListingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ status?: string; tab?: string }>;
+}) {
   const { client, memberId } = await requireMember();
-  const { status } = await searchParams;
+  const { status, tab } = await searchParams;
+  const activeTab = tab === "instagram" ? "instagram" : "listings";
   const [{ data, error }, balance, igConn, profileRes, oauthCheck] = await Promise.all([
     client
       .from("campaigns")
@@ -175,7 +180,7 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
           duplicate: "This post URL is already listed on Like It Out.",
           "connect-required": "Connect an Instagram, Facebook, or YouTube account on your Profile before publishing.",
           failed: "Could not save the change. Try again.",
-          insufficient: `You need ${listingPublishFee} available coins for refundable escrow.`,
+          insufficient: `Publishing requires ${listingPublishFee} available coins.`,
           draft: "Draft saved. You can publish it from your listings.",
           published: `Post published! ${listingPublishFee} coins charged — unlimited likes enabled.`,
           "claim-approved": "Claim approved! +2 coins released to the participant.",
@@ -238,10 +243,54 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
         </div>
       )}
 
+      {/* Clean Tab Bar */}
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-line">
+        <nav className="-mb-px flex items-center gap-1" aria-label="Listings view">
+          <Link
+            href="/listings"
+            className={`inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold no-underline transition-colors ${
+              activeTab === "listings"
+                ? "border-accent text-accent"
+                : "border-transparent text-muted hover:text-ink"
+            }`}
+          >
+            <span>My listings</span>
+            {!error && data && (
+              <span className="rounded-full bg-mist px-2 py-0.5 text-[0.72rem] font-semibold tabular-nums text-ink/80">
+                {data.length}
+              </span>
+            )}
+          </Link>
+          <Link
+            href="/listings?tab=instagram"
+            className={`inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold no-underline transition-colors ${
+              activeTab === "instagram"
+                ? "border-accent text-accent"
+                : "border-transparent text-muted hover:text-ink"
+            }`}
+          >
+            <PlatformIcon platform="instagram" size={15} />
+            <span>Instagram posts</span>
+            {igConn.data && !needsReconnect && (
+              <span className="rounded-full bg-mist px-2 py-0.5 text-[0.72rem] font-semibold tabular-nums text-ink/80">
+                {igMedia.length}
+              </span>
+            )}
+          </Link>
+        </nav>
+
+        {activeTab === "instagram" && igConn.data && !needsReconnect && (
+          <a className={`${ui.btnSecondary} mb-2`} href="/listings?tab=instagram">
+            Refresh posts
+          </a>
+        )}
+      </div>
+
+      {activeTab === "listings" ? (
       <div id="new-listing">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className={ui.sectionTitle}>Your posts</h2>
-          {!error && data && <span className="text-[0.88rem] font-semibold text-muted">{data.length} total</span>}
+          <h2 className={ui.sectionTitle}>Published &amp; draft listings</h2>
+          {!error && data && <span className="text-xs font-medium text-muted tabular-nums">{data.length} total</span>}
         </div>
 
           {error ? (
@@ -340,24 +389,31 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
             </ul>
           )}
       </div>
-
-      {igConn.data && (
-        <div className="mt-8">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      ) : !igConn.data ? (
+        <div className={`${ui.card} flex flex-wrap items-center justify-between gap-4`}>
+          <div className="flex items-center gap-3">
+            <PlatformIcon platform="instagram" size={26} />
             <div>
-              <h2 className={`${ui.sectionTitle} flex items-center gap-2`}>
-                <PlatformIcon platform="instagram" size={20} />
-                Your Instagram posts{igConn.data.provider_username ? ` · @${igConn.data.provider_username}` : ""}
-              </h2>
-              <p className="m-0 mt-0.5 text-[0.88rem] text-muted">
-                Latest posts load automatically every time you open this page — no need to reconnect.
+              <h2 className="m-0 text-sm font-semibold text-ink">No Instagram account connected</h2>
+              <p className="m-0 mt-0.5 text-xs text-muted">
+                Connect your Instagram Business or Creator account to browse and publish posts directly.
               </p>
             </div>
-            {!needsReconnect && (
-              <a className={ui.btnSecondary} href="/listings">
-                Refresh posts
-              </a>
-            )}
+          </div>
+          <Link className={ui.btnPrimary} href="/profile">
+            Connect Instagram
+          </Link>
+        </div>
+      ) : (
+        <div>
+          <div className="mb-3">
+            <h2 className={`${ui.sectionTitle} flex items-center gap-2`}>
+              <PlatformIcon platform="instagram" size={20} />
+              Connected feed{igConn.data.provider_username ? ` · @${igConn.data.provider_username}` : ""}
+            </h2>
+            <p className="m-0 mt-0.5 text-xs text-muted">
+              Latest posts load automatically every time you open this tab — no need to reconnect.
+            </p>
           </div>
 
           {needsReconnect ? (
