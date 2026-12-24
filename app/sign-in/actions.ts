@@ -149,7 +149,7 @@ export async function signIn(form: FormData) {
       redirect(buildAuthRedirect(originPath, mode, "already-exists"));
     }
 
-    if (data.session && data.user) {
+    if (data.session && data.user && data.user.email_confirmed_at) {
       const profile = profileValues(details);
       if (profile) {
         await saveCreatorProfile(client, data.user.id, profile);

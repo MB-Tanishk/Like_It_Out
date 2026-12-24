@@ -39,6 +39,7 @@ async function saveProfile(form: FormData) {
   redirect("/profile?status=saved");
 }
 
+<<<<<<< Updated upstream
 export default async function ProfilePage({
   searchParams,
 }: {
@@ -57,6 +58,13 @@ export default async function ProfilePage({
       .maybeSingle(),
   ]);
   const metadataProfile = readUserMetadataProfile(authUser.data.user?.user_metadata);
+=======
+export default async function ProfilePage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
+  const { client, memberId, userMetadata } = await requireMember();
+  const { status } = await searchParams;
+  const { data, error } = await client.from("creator_profiles").select("*").eq("user_id", memberId).maybeSingle();
+  const metadataProfile = readUserMetadataProfile(userMetadata);
+>>>>>>> Stashed changes
 
   return (
     <section>
