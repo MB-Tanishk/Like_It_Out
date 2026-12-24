@@ -15,13 +15,8 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-<<<<<<< Updated upstream
     <html lang="en" suppressHydrationWarning>
-      <body className="flex min-h-dvh flex-col">
-=======
-    <html lang="en">
       <body className="flex min-h-dvh flex-col" suppressHydrationWarning>
->>>>>>> Stashed changes
         <a
           className="fixed top-4 left-4 z-30 -translate-y-44 rounded-[10px] border border-field-line bg-paper px-4 py-2.5 text-sm font-bold text-ink focus:translate-y-0"
           href="#main-content"

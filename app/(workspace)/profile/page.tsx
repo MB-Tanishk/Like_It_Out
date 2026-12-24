@@ -39,17 +39,15 @@ async function saveProfile(form: FormData) {
   redirect("/profile?status=saved");
 }
 
-<<<<<<< Updated upstream
 export default async function ProfilePage({
   searchParams,
 }: {
   searchParams: Promise<{ status?: string; instagram?: string }>;
 }) {
-  const { client, memberId } = await requireMember();
+  const { client, memberId, userMetadata } = await requireMember();
   const { status, instagram } = await searchParams;
-  const [{ data, error }, authUser, igConnection] = await Promise.all([
+  const [{ data, error }, igConnection] = await Promise.all([
     client.from("creator_profiles").select("*").eq("user_id", memberId).maybeSingle(),
-    client.auth.getUser(),
     client
       .from("social_connections")
       .select("provider_user_id, provider_username, account_type, connected_at")
@@ -57,14 +55,7 @@ export default async function ProfilePage({
       .eq("provider", "instagram")
       .maybeSingle(),
   ]);
-  const metadataProfile = readUserMetadataProfile(authUser.data.user?.user_metadata);
-=======
-export default async function ProfilePage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
-  const { client, memberId, userMetadata } = await requireMember();
-  const { status } = await searchParams;
-  const { data, error } = await client.from("creator_profiles").select("*").eq("user_id", memberId).maybeSingle();
   const metadataProfile = readUserMetadataProfile(userMetadata);
->>>>>>> Stashed changes
 
   return (
     <section>
