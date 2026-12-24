@@ -9,8 +9,12 @@ export const metadata = { title: "Wallet" };
 const transactionLabels: Record<string, string> = {
   welcome_grant: "Welcome grant",
   campaign_publish_fee: "Listing publish fee",
+  campaign_escrow_lock: "Campaign escrow locked",
+  campaign_escrow_refund: "Unused escrow refunded",
+  campaign_escrow_payout: "Engagement reward",
   eligible_like: "Like reward",
   eligible_share: "Share reward",
+  in_app_feedback: "Feedback reward",
 };
 
 const dates = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeZone: "Asia/Kolkata" });

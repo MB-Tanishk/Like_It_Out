@@ -5,11 +5,11 @@
 | D-01 | Confirmed by owner | Open project with no cash charges, subscriptions or paid tiers. Members list already-published public posts and earn points from eligible tasks on other members’ posts |
 | D-02 | Confirmed by owner | Start each user at 100 coins. Each eligible like or share transfers 2 coins from the post owner to the participant |
 | D-03 | Approved for Phase One, 3 December 2026 | Modular monolith with Next.js App Router, React and TypeScript, Supabase PostgreSQL and Supabase Auth, SQL migrations and generated types. Confirm hosting and whether an ORM is needed |
-| D-04 | Open | Review the proposed Instagram, Facebook and YouTube public-link pilot in the [platform rollout](17-social-platform-rollout.md). Approve policy and verification per rewarded action |
-| D-05 | Open | Define other task types, reward amounts, eligibility and claim limits |
-| D-06 | Open | The 200 → 180 example is documented without a publication debit. Confirm whether the earlier 25-coin rule is removed or becomes a minimum balance or reserve. Decide payout caps and low-balance handling |
+| D-04 | Confirmed by owner, 24 December 2026 | Enable all 11 India-available platforms (`instagram`, `facebook`, `youtube`, `threads`, `linkedin`, `snapchat`, `pinterest`, `reddit`, `x`, `moj`, `sharechat`; hide `tiktok` for India). Hybrid verification: **Owner-Verified 24h Escrow** for external Like/Share on eligible platforms; **In-App Feedback (+2 coins)** only on YouTube & X. OAuth linking for **Instagram (live), Facebook, and YouTube** only in v1 (other platforms added after their OAuth is built). |
+| D-05 | Confirmed by owner, 24 December 2026 | All eligible actions (`eligible_like`, `eligible_share`, `in_app_feedback`) pay **+2 coins** once per `(campaign, participant, action)`. **No daily earning cap** in v1. |
+| D-06 | Confirmed by owner, 24 December 2026 | Convert the 25-coin publish debit into a **refundable Campaign Escrow** (funds first ~12 actions). When escrow hits `0`, the listing **auto-pauses** with a 1-click **"+25 coins" top-up**. Unused escrow refunds immediately when the owner pauses or removes the listing. |
 | D-10 | Open | Confirm the license for the open project |
-| D-07 | Open | Confirm policies for duplicate links, removed posts and disputed actions |
+| D-07 | Confirmed by owner, 24 December 2026 | **Unique canonical URL globally.** Pausing/removing refunds unused escrow and cancels pending claims. Fake-claim disputes use the **3-Strike Trust Rule**: revert pending +2 coins to owner; **3 flags → 48h earning cooldown + moderator review**. |
 | D-08 | Open | Confirm age policy, privacy and retention before beta enrollment |
 | D-09 | Open | Set beta targets for active members, first task completion, repeat listings and moderation workload |
 

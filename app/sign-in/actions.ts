@@ -177,6 +177,9 @@ export async function signIn(form: FormData) {
       for (const write of cookieWrites) write();
       redirect("/dashboard");
     }
+    if (error) {
+      console.error("[auth] password sign-in failed", { status: error.status, code: error.code });
+    }
     const mapped = error ? mapSupabaseAuthError(error) : "failed";
     redirect(buildAuthRedirect(originPath, "signin", mapped, mapped === "unverified" ? { method: "password" } : undefined));
   }

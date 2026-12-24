@@ -9,15 +9,69 @@ export type Json =
 export type Database = {
   public: {
     Tables: {
+      campaign_engagements: {
+        Row: {
+          action_kind: string;
+          campaign_id: string;
+          created_at: string;
+          feedback_text: string | null;
+          id: string;
+          participant_id: string;
+          resolved_at: string | null;
+          resolved_by: string | null;
+          settle_after: string;
+          status: string;
+          transfer_id: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          action_kind: string;
+          campaign_id: string;
+          created_at?: string;
+          feedback_text?: string | null;
+          id?: string;
+          participant_id: string;
+          resolved_at?: string | null;
+          resolved_by?: string | null;
+          settle_after?: string;
+          status?: string;
+          transfer_id?: string | null;
+        };
+        Update: {
+          action_kind?: string;
+          campaign_id?: string;
+          created_at?: string;
+          feedback_text?: string | null;
+          id?: string;
+          participant_id?: string;
+          resolved_at?: string | null;
+          resolved_by?: string | null;
+          settle_after?: string;
+          status?: string;
+          transfer_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "campaign_engagements_campaign_id_fkey";
+            columns: ["campaign_id"];
+            isOneToOne: false;
+            referencedRelation: "campaigns";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       campaigns: {
         Row: {
           canonical_url: string;
           created_at: string;
+          escrow_balance: number;
           id: string;
           language: string;
           niche: string;
           owner_id: string;
           platform: string;
+          preview_url: string | null;
+          provider_media_id: string | null;
           state: string;
           title: string;
         };
@@ -25,22 +79,28 @@ export type Database = {
         Insert: {
           canonical_url: string;
           created_at?: string;
+          escrow_balance?: number;
           id?: string;
           language: string;
           niche: string;
           owner_id?: string;
           platform: string;
+          preview_url?: string | null;
+          provider_media_id?: string | null;
           state?: string;
           title: string;
         };
         Update: {
           canonical_url?: string;
           created_at?: string;
+          escrow_balance?: number;
           id?: string;
           language?: string;
           niche?: string;
           owner_id?: string;
           platform?: string;
+          preview_url?: string | null;
+          provider_media_id?: string | null;
           state?: string;
           title?: string;
         };
@@ -136,6 +196,114 @@ export type Database = {
             columns: ["report_id"];
             isOneToOne: true;
             referencedRelation: "reports";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      oauth_states: {
+        Row: {
+          consumed_at: string | null;
+          created_at: string;
+          expires_at: string;
+          provider: string;
+          state_hash: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          consumed_at?: string | null;
+          created_at?: string;
+          expires_at: string;
+          provider: string;
+          state_hash: string;
+          user_id: string;
+        };
+        Update: {
+          consumed_at?: string | null;
+          created_at?: string;
+          expires_at?: string;
+          provider?: string;
+          state_hash?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "oauth_states_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      social_connection_tokens: {
+        Row: {
+          access_token: string;
+          provider: string;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          access_token: string;
+          provider: string;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          access_token?: string;
+          provider?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "social_connection_tokens_user_id_provider_fkey";
+            columns: ["user_id", "provider"];
+            isOneToOne: true;
+            referencedRelation: "social_connections";
+            referencedColumns: ["user_id", "provider"];
+          },
+        ];
+      };
+      social_connections: {
+        Row: {
+          account_type: string | null;
+          connected_at: string;
+          id: string;
+          provider: string;
+          provider_user_id: string;
+          provider_username: string | null;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          account_type?: string | null;
+          connected_at?: string;
+          id?: string;
+          provider: string;
+          provider_user_id: string;
+          provider_username?: string | null;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          account_type?: string | null;
+          connected_at?: string;
+          id?: string;
+          provider?: string;
+          provider_user_id?: string;
+          provider_username?: string | null;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "social_connections_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "users";
             referencedColumns: ["id"];
           },
         ];
@@ -355,6 +523,26 @@ export type Database = {
           display_name: string;
           id: string;
         }[];
+      };
+      record_campaign_engagement: {
+        Args: { p_action_kind: string; p_campaign_id: string; p_feedback_text?: string };
+        Returns: Json;
+      };
+      review_campaign_engagement: {
+        Args: { p_decision: string; p_engagement_id: string };
+        Returns: Json;
+      };
+      settle_due_engagements: {
+        Args: Record<PropertyKey, never>;
+        Returns: number;
+      };
+      settle_verified_like: {
+        Args: { p_campaign_id: string; p_participant_id: string };
+        Returns: Json;
+      };
+      top_up_campaign_escrow: {
+        Args: { p_campaign_id: string };
+        Returns: Json;
       };
       resolve_listing_report: {
         Args: { decision: string; note: string; report: string };

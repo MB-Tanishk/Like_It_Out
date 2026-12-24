@@ -18,6 +18,7 @@ export function SubmitButton({
   value,
   variant = "primary",
   className = "",
+  disabled = false,
 }: {
   children: ReactNode;
   busy?: string;
@@ -25,13 +26,14 @@ export function SubmitButton({
   value?: string;
   variant?: keyof typeof variants;
   className?: string;
+  disabled?: boolean;
 }) {
   const { pending } = useFormStatus();
   return (
     <button
       className={className ? `${variants[variant]} ${className}` : variants[variant]}
       type="submit"
-      disabled={pending}
+      disabled={pending || disabled}
       name={name}
       value={value}
     >
