@@ -25,7 +25,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           <h1 className={ui.pageTitle}>Overview</h1>
         </div>
         <div className={`${ui.card} my-4`}>
-          <p className="mb-4 font-medium text-muted" role="status">
+          <p className="mb-4 text-muted" role="status">
             {member.status === "forbidden" ? "Your account is suspended." : "Your account details are temporarily unavailable."}
           </p>
           {member.status === "unavailable" && (
@@ -55,29 +55,28 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     <section aria-labelledby="dashboard-heading">
       <div className={ui.pageHeading}>
         <div>
-          <span className={`${ui.pill} mb-2 bg-sunburst`}>Creator workspace</span>
           <h1 id="dashboard-heading" className={ui.pageTitle}>
-            {profile.data ? `Welcome, ${profile.data.display_name}` : "Overview"}
+            {profile.data ? `Welcome back, ${profile.data.display_name}` : "Overview"}
           </h1>
-          <p className={ui.pageSubtitle}>Signed in as {account.email}</p>
+          <p className={ui.pageSubtitle}>{account.email}</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <Link href="/discover" className={ui.btnPrimary}>
-            <Icon name="discover" size={17} /> Browse feed
+            <Icon name="discover" size={16} /> Browse feed
           </Link>
           <Link href="/listings" className={ui.btnSecondary}>
-            <Icon name="listings" size={17} /> Manage listings
+            <Icon name="listings" size={16} /> Manage listings
           </Link>
         </div>
       </div>
 
       {auth === "signout-unavailable" && (
-        <p className="mb-4 rounded-[18px] border border-carbon bg-sky px-4 py-3 text-[0.9rem] font-bold text-carbon" role="alert">
+        <p className="mb-4 rounded-lg border border-line bg-sky px-4 py-3 text-[0.88rem] font-medium text-ink" role="alert">
           Sign-out could not finish. Try again when the service is available.
         </p>
       )}
       {auth === "password-updated" && (
-        <p className="mb-4 rounded-[18px] border border-carbon bg-mint px-4 py-3 text-[0.9rem] font-bold text-carbon" role="status">
+        <p className="mb-4 rounded-lg border border-success/20 bg-mint px-4 py-3 text-[0.88rem] font-medium text-success" role="status">
           Your password has been updated.
         </p>
       )}
@@ -95,94 +94,74 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         />
       )}
 
-      {/* Full-width sticker bento grid */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <Link
-          href="/wallet"
-          className="flex flex-col justify-between gap-4 rounded-[24px] border border-carbon bg-sunburst p-6 no-underline transition-colors hover:bg-lavender"
-        >
-          <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-carbon bg-paper px-3 py-1 text-xs font-bold uppercase tracking-[0.03em] text-carbon">
-            <Icon name="wallet" size={14} /> Wallet balance
+      {/* Clean KPI grid */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Link href="/wallet" className={`${ui.card} flex flex-col justify-between gap-3 no-underline transition-colors hover:border-field-line`}>
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted">
+            <Icon name="wallet" size={15} /> Available balance
           </span>
-          <strong className="font-display text-[3.4rem] leading-[0.85] font-bold tabular-nums text-carbon">
+          <strong className="text-[2rem] leading-none font-bold tracking-tight tabular-nums text-ink">
             {balance.data ? balance.data.available : "—"}
-            <span className="ml-2 text-[1.4rem] uppercase">coins</span>
+            <span className="ml-1.5 text-sm font-medium text-muted">coins</span>
           </strong>
-          <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-[0.03em] text-carbon">
-            View ledger <Icon name="arrow" size={15} />
+          <span className="inline-flex items-center gap-1 text-xs font-semibold text-accent">
+            View ledger <Icon name="arrow" size={13} />
           </span>
         </Link>
 
-        <Link
-          href="/listings"
-          className="flex flex-col justify-between gap-4 rounded-[24px] border border-carbon bg-lavender p-6 no-underline transition-colors hover:bg-sky"
-        >
-          <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-carbon bg-paper px-3 py-1 text-xs font-bold uppercase tracking-[0.03em] text-carbon">
-            <Icon name="listings" size={14} /> Active listings
+        <Link href="/listings" className={`${ui.card} flex flex-col justify-between gap-3 no-underline transition-colors hover:border-field-line`}>
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted">
+            <Icon name="listings" size={15} /> Active listings
           </span>
-          <strong className="font-display text-[3.4rem] leading-[0.85] font-bold tabular-nums text-carbon">
+          <strong className="text-[2rem] leading-none font-bold tracking-tight tabular-nums text-ink">
             {listings.count !== null && !listings.error ? listings.count : "—"}
-            <span className="ml-2 text-[1.4rem] uppercase">posts</span>
+            <span className="ml-1.5 text-sm font-medium text-muted">posts</span>
           </strong>
-          <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-[0.03em] text-carbon">
-            Manage posts <Icon name="arrow" size={15} />
+          <span className="inline-flex items-center gap-1 text-xs font-semibold text-accent">
+            Manage posts <Icon name="arrow" size={13} />
           </span>
         </Link>
 
-        <Link
-          href="/profile"
-          className="flex flex-col justify-between gap-4 rounded-[24px] border border-carbon bg-mint p-6 no-underline transition-colors hover:bg-sunburst"
-        >
-          <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-carbon bg-paper px-3 py-1 text-xs font-bold uppercase tracking-[0.03em] text-carbon">
-            <Icon name="profile" size={14} /> Instagram
+        <Link href="/profile" className={`${ui.card} flex flex-col justify-between gap-3 no-underline transition-colors hover:border-field-line`}>
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted">
+            <Icon name="profile" size={15} /> Connected Instagram
           </span>
-          <strong className="font-display text-[2rem] leading-[0.95] font-bold uppercase text-carbon">
-            {igConn.data?.provider_username ? `@${igConn.data.provider_username}` : "Not linked"}
+          <strong className="truncate text-[1.25rem] leading-tight font-bold text-ink">
+            {igConn.data?.provider_username ? `@${igConn.data.provider_username}` : "Not connected"}
           </strong>
-          <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-[0.03em] text-carbon">
-            {igConn.data ? "Manage account" : "Connect now"} <Icon name="arrow" size={15} />
+          <span className="inline-flex items-center gap-1 text-xs font-semibold text-accent">
+            {igConn.data ? "Manage account" : "Connect account"} <Icon name="arrow" size={13} />
           </span>
         </Link>
 
-        <div className="flex flex-col justify-between gap-4 rounded-[24px] border border-carbon bg-violet p-6 text-paper">
-          <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-carbon bg-paper px-3 py-1 text-xs font-bold uppercase tracking-[0.03em] text-carbon">
-            Earn +2 coins
-          </span>
-          <p className="m-0 font-display text-[1.9rem] leading-[0.95] font-bold uppercase text-paper">
-            Like or share posts from other creators
+        <div className={`${ui.card} flex flex-col justify-between gap-3 bg-lavender/60`}>
+          <span className="text-xs font-semibold text-accent">Rewards</span>
+          <p className="m-0 text-[0.95rem] font-semibold leading-snug text-ink">
+            Earn +2 coins for every eligible like, share, or feedback.
           </p>
-          <Link
-            href="/discover"
-            className="inline-flex w-fit items-center gap-1.5 rounded-full border border-carbon bg-paper px-4 py-2 text-xs font-bold uppercase tracking-[0.03em] text-carbon no-underline hover:bg-sunburst"
-          >
-            Open discovery <Icon name="arrow" size={14} />
+          <Link href="/discover" className="inline-flex items-center gap-1 text-xs font-semibold text-accent no-underline hover:underline">
+            Open discovery <Icon name="arrow" size={13} />
           </Link>
         </div>
       </div>
 
       {/* Quick actions */}
-      <div className="mt-6 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
-        <Link
-          href="/discover"
-          className="flex min-h-[60px] items-center justify-between rounded-[20px] border border-carbon bg-paper px-5 py-4 text-sm font-bold tracking-[0.02em] uppercase text-carbon no-underline transition-colors hover:bg-mint"
-        >
-          <span>Explore discovery feed</span>
-          <Icon name="arrow" size={18} />
-        </Link>
-        <Link
-          href="/listings"
-          className="flex min-h-[60px] items-center justify-between rounded-[20px] border border-carbon bg-paper px-5 py-4 text-sm font-bold tracking-[0.02em] uppercase text-carbon no-underline transition-colors hover:bg-lavender"
-        >
-          <span>Publish from Instagram</span>
-          <Icon name="arrow" size={18} />
-        </Link>
-        <Link
-          href={staff ? "/moderation" : "/profile"}
-          className="flex min-h-[60px] items-center justify-between rounded-[20px] border border-carbon bg-paper px-5 py-4 text-sm font-bold tracking-[0.02em] uppercase text-carbon no-underline transition-colors hover:bg-sunburst"
-        >
-          <span>{staff ? "Moderation queue" : "Account settings"}</span>
-          <Icon name="arrow" size={18} />
-        </Link>
+      <div className="mt-6">
+        <h2 className={`${ui.sectionTitle} mb-3`}>Quick actions</h2>
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          <Link href="/discover" className={`${ui.listCard} flex items-center justify-between text-sm font-semibold text-ink no-underline`}>
+            <span>Explore discovery feed</span>
+            <Icon name="arrow" size={16} />
+          </Link>
+          <Link href="/listings" className={`${ui.listCard} flex items-center justify-between text-sm font-semibold text-ink no-underline`}>
+            <span>Publish from Instagram</span>
+            <Icon name="arrow" size={16} />
+          </Link>
+          <Link href={staff ? "/moderation" : "/profile"} className={`${ui.listCard} flex items-center justify-between text-sm font-semibold text-ink no-underline`}>
+            <span>{staff ? "Moderation queue" : "Account settings"}</span>
+            <Icon name="arrow" size={16} />
+          </Link>
+        </div>
       </div>
     </section>
   );

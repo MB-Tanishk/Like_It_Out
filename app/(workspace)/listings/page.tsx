@@ -256,12 +256,12 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
               {data.map((post) => {
                 const platformLabel = platforms[readChoice(platforms, post.platform) ?? "youtube"];
                 return (
-                  <li key={post.id} className="flex flex-col overflow-hidden rounded-[20px] border border-carbon bg-paper">
+                  <li key={post.id} className="flex flex-col overflow-hidden rounded-xl border border-line bg-paper shadow-xs transition-colors hover:border-field-line">
                     <a
                       href={post.canonical_url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="block border-b border-carbon bg-sky/35"
+                      className="block border-b border-line bg-sky"
                     >
                       {post.preview_url ? (
                         /* eslint-disable-next-line @next/next/no-img-element */
@@ -281,16 +281,16 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
                     <div className="flex flex-1 flex-col gap-2.5 p-4">
                       <div className="flex flex-wrap items-center justify-between gap-1.5">
                         <span className={stateBadge[post.state] ?? ui.pill}>{post.state}</span>
-                        <span className={`${ui.pill} bg-mint text-[0.68rem]`}>Unlimited</span>
+                        <span className={`${ui.pill} bg-mint text-success`}>Unlimited</span>
                       </div>
-                      <h3 className="m-0 line-clamp-2 text-[0.94rem] leading-snug font-extrabold text-carbon">
+                      <h3 className="m-0 line-clamp-2 text-[0.92rem] leading-snug font-semibold text-ink">
                         {post.title}
                       </h3>
-                      <p className="m-0 text-[0.78rem] font-semibold text-muted">
+                      <p className="m-0 text-xs font-medium text-muted">
                         {platformLabel} · {niches[readChoice(niches, post.niche) ?? "other"]} ·{" "}
                         {languages[readChoice(languages, post.language) ?? "other"]}
                       </p>
-                      <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-carbon/15 pt-3">
+                      <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-line pt-3">
                         <form action={setState}>
                           <input type="hidden" name="id" value={post.id} />
                           <SubmitButton

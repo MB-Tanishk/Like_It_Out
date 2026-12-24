@@ -196,10 +196,10 @@ export default async function DiscoveryPage({
 
       <form
         action="/discover"
-        className="mb-6 flex flex-wrap items-end gap-3 rounded-[24px] border border-carbon bg-sky px-5 py-4"
+        className="mb-6 flex flex-wrap items-end gap-3 rounded-xl border border-line bg-paper p-4 shadow-xs"
       >
-        <div className="min-w-[170px] flex-1">
-          <label htmlFor="filter-platform" className="mb-1.5 block text-[0.72rem] font-extrabold uppercase tracking-[0.04em] text-carbon">
+        <div className="min-w-[160px] flex-1">
+          <label htmlFor="filter-platform" className="mb-1.5 block text-xs font-semibold text-muted">
             Platform
           </label>
           <div className="relative">
@@ -208,7 +208,7 @@ export default async function DiscoveryPage({
               name="platform"
               defaultValue={platform ?? ""}
               disabled={connectedPlatforms.length === 0}
-              className="h-[44px] w-full appearance-none rounded-full border border-carbon bg-paper pl-4 pr-10 text-[0.9rem] font-semibold text-carbon transition-colors hover:bg-sunburst/20 focus:border-carbon focus:outline-2 focus:outline-offset-2 focus:outline-violet disabled:cursor-not-allowed disabled:opacity-60"
+              className="h-[40px] w-full appearance-none rounded-lg border border-field-line bg-paper pl-3.5 pr-9 text-sm font-medium text-ink transition-colors hover:border-ink/40 focus:border-accent focus:outline-2 focus:outline-offset-0 focus:outline-accent/20 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <option value="">{connectedPlatforms.length ? "All connected" : "No connected platform"}</option>
               {Object.entries(connectedPlatformChoices).map(([value, label]) => (
@@ -217,17 +217,17 @@ export default async function DiscoveryPage({
             </select>
             <svg
               aria-hidden="true"
-              className="pointer-events-none absolute right-3.5 top-1/2 size-4 -translate-y-1/2 text-carbon"
+              className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted"
               viewBox="0 0 20 20"
               fill="none"
             >
-              <path d="M5.5 7.75L10 12.25L14.5 7.75" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M5.5 7.75L10 12.25L14.5 7.75" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </div>
         </div>
 
-        <div className="min-w-[170px] flex-1">
-          <label htmlFor="filter-niche" className="mb-1.5 block text-[0.72rem] font-extrabold uppercase tracking-[0.04em] text-carbon">
+        <div className="min-w-[160px] flex-1">
+          <label htmlFor="filter-niche" className="mb-1.5 block text-xs font-semibold text-muted">
             Niche
           </label>
           <div className="relative">
@@ -235,7 +235,7 @@ export default async function DiscoveryPage({
               id="filter-niche"
               name="niche"
               defaultValue={niche ?? ""}
-              className="h-[44px] w-full appearance-none rounded-full border border-carbon bg-paper pl-4 pr-10 text-[0.9rem] font-semibold text-carbon transition-colors hover:bg-sunburst/20 focus:border-carbon focus:outline-2 focus:outline-offset-2 focus:outline-violet"
+              className="h-[40px] w-full appearance-none rounded-lg border border-field-line bg-paper pl-3.5 pr-9 text-sm font-medium text-ink transition-colors hover:border-ink/40 focus:border-accent focus:outline-2 focus:outline-offset-0 focus:outline-accent/20"
             >
               <option value="">All niches</option>
               {Object.entries(niches).map(([value, label]) => (
@@ -244,17 +244,17 @@ export default async function DiscoveryPage({
             </select>
             <svg
               aria-hidden="true"
-              className="pointer-events-none absolute right-3.5 top-1/2 size-4 -translate-y-1/2 text-carbon"
+              className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted"
               viewBox="0 0 20 20"
               fill="none"
             >
-              <path d="M5.5 7.75L10 12.25L14.5 7.75" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M5.5 7.75L10 12.25L14.5 7.75" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </div>
         </div>
 
-        <div className="min-w-[170px] flex-1">
-          <label htmlFor="filter-language" className="mb-1.5 block text-[0.72rem] font-extrabold uppercase tracking-[0.04em] text-carbon">
+        <div className="min-w-[160px] flex-1">
+          <label htmlFor="filter-language" className="mb-1.5 block text-xs font-semibold text-muted">
             Language
           </label>
           <div className="relative">
@@ -262,7 +262,7 @@ export default async function DiscoveryPage({
               id="filter-language"
               name="language"
               defaultValue={language ?? ""}
-              className="h-[44px] w-full appearance-none rounded-full border border-carbon bg-paper pl-4 pr-10 text-[0.9rem] font-semibold text-carbon transition-colors hover:bg-sunburst/20 focus:border-carbon focus:outline-2 focus:outline-offset-2 focus:outline-violet"
+              className="h-[40px] w-full appearance-none rounded-lg border border-field-line bg-paper pl-3.5 pr-9 text-sm font-medium text-ink transition-colors hover:border-ink/40 focus:border-accent focus:outline-2 focus:outline-offset-0 focus:outline-accent/20"
             >
               <option value="">All languages</option>
               {Object.entries(languages).map(([value, label]) => (
@@ -271,18 +271,18 @@ export default async function DiscoveryPage({
             </select>
             <svg
               aria-hidden="true"
-              className="pointer-events-none absolute right-3.5 top-1/2 size-4 -translate-y-1/2 text-carbon"
+              className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted"
               viewBox="0 0 20 20"
               fill="none"
             >
-              <path d="M5.5 7.75L10 12.25L14.5 7.75" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M5.5 7.75L10 12.25L14.5 7.75" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </div>
         </div>
 
         <div className="flex items-center gap-2">
-          <button className={`${ui.btnPrimary} h-[44px] px-6`}>Apply</button>
-          {hasFilters && <Link className={`${ui.btnSecondary} h-[44px] px-5`} href="/discover">Clear</Link>}
+          <button className={`${ui.btnPrimary} h-[40px] px-5`}>Apply</button>
+          {hasFilters && <Link className={`${ui.btnSecondary} h-[40px] px-4`} href="/discover">Clear</Link>}
         </div>
       </form>
 
@@ -340,7 +340,7 @@ export default async function DiscoveryPage({
 
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className={ui.pill}>{platformLabel}</span>
-                    <span className={`${ui.pill} bg-mint text-[0.74rem]`}>
+                    <span className={`${ui.pill} bg-mint text-success`}>
                       +2 coins
                     </span>
                   </div>
