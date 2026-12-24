@@ -30,9 +30,12 @@ function getPreviewFallback(platform: string, canonicalUrl: string): string | nu
 }
 
 export async function readDiscovery(client: Client, memberId: string, filters: ReturnType<typeof discoveryFilters>) {
+  // Opportunistically auto-settle any uncontested 24h-old pending claims.
+  await client.rpc("settle_due_engagements");
+
   let query = client
     .from("campaigns")
-    .select("title, canonical_url, platform, id, owner_id, created_at, niche, language, preview_url")
+    .select("title, canonical_url, platform, id, owner_id, created_at, niche, language, preview_url, escrow_balance")
     .eq("state", "active")
     .neq("owner_id", memberId)
     .order("created_at", { ascending: false })
@@ -46,41 +49,63 @@ export async function readDiscovery(client: Client, memberId: string, filters: R
   }
 
   const { data, error } = await query.limit(21);
-  if (error) return { error, posts: [], next: null };
+  if (error) return { error, posts: [], next: null, hasOAuth: false };
   const page = data.slice(0, 20);
   const campaignIds = page.map((post) => post.id);
   const ownerIds = [...new Set(page.map((post) => post.owner_id))];
 
-  const [profiles, engagements] = await Promise.all([
+  const [profiles, engagements, oauthCheck] = await Promise.all([
     ownerIds.length
       ? client.from("creator_profiles").select("user_id, display_name").in("user_id", ownerIds)
       : Promise.resolve({ data: null }),
     campaignIds.length
       ? client
           .from("campaign_engagements")
-          .select("campaign_id, participant_id, action_kind")
+          .select("campaign_id, participant_id, action_kind, status")
           .in("campaign_id", campaignIds)
       : Promise.resolve({ data: null }),
+    client
+      .from("social_connections")
+      .select("id")
+      .eq("user_id", memberId)
+      .in("provider", ["instagram", "facebook", "youtube"])
+      .limit(1),
   ]);
 
   const names = new Map(profiles?.data?.map(({ user_id, display_name }) => [user_id, display_name]));
   const stats = new Map<
     string,
-    { likes: number; shares: number; likedByMe: boolean; sharedByMe: boolean }
+    {
+      likes: number;
+      shares: number;
+      feedbacks: number;
+      myLikeStatus: string | null;
+      myShareStatus: string | null;
+      myFeedbackStatus: string | null;
+    }
   >();
+
   for (const row of engagements?.data ?? []) {
+    if (row.status === "flagged" || row.status === "cancelled") {
+      if (row.participant_id !== memberId) continue;
+    }
     const entry = stats.get(row.campaign_id) ?? {
       likes: 0,
       shares: 0,
-      likedByMe: false,
-      sharedByMe: false,
+      feedbacks: 0,
+      myLikeStatus: null,
+      myShareStatus: null,
+      myFeedbackStatus: null,
     };
     if (row.action_kind === "eligible_like") {
-      entry.likes += 1;
-      if (row.participant_id === memberId) entry.likedByMe = true;
+      if (row.status !== "flagged" && row.status !== "cancelled") entry.likes += 1;
+      if (row.participant_id === memberId) entry.myLikeStatus = row.status;
     } else if (row.action_kind === "eligible_share") {
-      entry.shares += 1;
-      if (row.participant_id === memberId) entry.sharedByMe = true;
+      if (row.status !== "flagged" && row.status !== "cancelled") entry.shares += 1;
+      if (row.participant_id === memberId) entry.myShareStatus = row.status;
+    } else if (row.action_kind === "in_app_feedback") {
+      if (row.status !== "flagged" && row.status !== "cancelled") entry.feedbacks += 1;
+      if (row.participant_id === memberId) entry.myFeedbackStatus = row.status;
     }
     stats.set(row.campaign_id, entry);
   }
@@ -88,17 +113,27 @@ export async function readDiscovery(client: Client, memberId: string, filters: R
   const last = page.at(-1);
   return {
     error: null,
+    hasOAuth: Boolean(oauthCheck.data && oauthCheck.data.length > 0),
     next: last && data.length > page.length ? `${last.created_at}~${last.id}` : null,
     posts: page.map(({ owner_id, preview_url, ...post }) => {
-      const s = stats.get(post.id) ?? { likes: 0, shares: 0, likedByMe: false, sharedByMe: false };
+      const s = stats.get(post.id) ?? {
+        likes: 0,
+        shares: 0,
+        feedbacks: 0,
+        myLikeStatus: null,
+        myShareStatus: null,
+        myFeedbackStatus: null,
+      };
       return {
         ...post,
         creator_name: names.get(owner_id) ?? null,
         preview_url: preview_url || getPreviewFallback(post.platform, post.canonical_url),
         likes: s.likes,
         shares: s.shares,
-        liked_by_me: s.likedByMe,
-        shared_by_me: s.sharedByMe,
+        feedbacks: s.feedbacks,
+        my_like_status: s.myLikeStatus,
+        my_share_status: s.myShareStatus,
+        my_feedback_status: s.myFeedbackStatus,
       };
     }),
   };

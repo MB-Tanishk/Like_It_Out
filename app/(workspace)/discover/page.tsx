@@ -4,7 +4,7 @@ import { ChoiceField, StatusMessage } from "@/app/fields";
 import { SubmitButton } from "@/app/submit-button";
 import { ui } from "@/app/ui";
 import { Icon } from "@/app/ui-icon";
-import { languages, niches, platforms, readChoice } from "@/lib/campaigns/listings";
+import { isFeedbackOnlyPlatform, languages, niches, platforms, readChoice } from "@/lib/campaigns/listings";
 import { discoveryFilters, readDiscovery } from "@/lib/campaigns/discovery";
 import { readBalance } from "@/lib/credits/wallet";
 import { requireMember } from "@/lib/identity/require-member";
@@ -12,29 +12,46 @@ import { requireMember } from "@/lib/identity/require-member";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Discover" };
 
+function actionLabel(base: string, status: string | null, count: number) {
+  if (status === "pending") return `Pending (${count})`;
+  if (status === "approved" || status === "auto_settled") return `${base}d (${count})`;
+  if (status === "flagged") return `Flagged (${count})`;
+  return `${base} +2 (${count})`;
+}
+
 async function engage(form: FormData) {
   "use server";
   const { client } = await requireMember();
   const campaignId = String(form.get("campaign_id") ?? "").trim();
   const actionKind = String(form.get("action_kind") ?? "").trim();
-  if (!campaignId || (actionKind !== "eligible_like" && actionKind !== "eligible_share")) {
+  const feedbackText = String(form.get("feedback_text") ?? "").trim();
+
+  if (
+    !campaignId ||
+    (actionKind !== "eligible_like" && actionKind !== "eligible_share" && actionKind !== "in_app_feedback")
+  ) {
     redirect("/discover?status=failed");
   }
 
   const { data, error } = await client.rpc("record_campaign_engagement", {
     p_campaign_id: campaignId,
     p_action_kind: actionKind,
+    p_feedback_text: actionKind === "in_app_feedback" ? feedbackText : undefined,
   });
 
   if (error) {
+    if (error.code === "PT403") redirect("/discover?status=connect-required");
+    if (error.code === "PT429") redirect("/discover?status=cooldown");
     if (error.code === "PT409") redirect("/discover?status=owner-insufficient");
+    if (error.code === "22023") redirect("/discover?status=feedback-short");
     if (error.code === "23514") redirect("/discover?status=self-blocked");
     redirect("/discover?status=failed");
   }
 
   const status = (data as { status?: string } | null)?.status;
   if (status === "already_recorded") redirect("/discover?status=already");
-  redirect(actionKind === "eligible_share" ? "/discover?status=shared" : "/discover?status=liked");
+  if (status === "rewarded") redirect("/discover?status=feedback-rewarded");
+  redirect(actionKind === "eligible_share" ? "/discover?status=shared-pending" : "/discover?status=liked-pending");
 }
 
 export default async function DiscoveryPage({
@@ -52,7 +69,7 @@ export default async function DiscoveryPage({
   const rawParams = await searchParams;
   const filters = discoveryFilters(rawParams);
   const { platform, niche, language, cursor } = filters;
-  const [{ posts, error, next }, balance] = await Promise.all([
+  const [{ posts, error, next, hasOAuth }, balance] = await Promise.all([
     readDiscovery(client, memberId, filters),
     readBalance(client, memberId),
   ]);
@@ -71,7 +88,7 @@ export default async function DiscoveryPage({
         <div>
           <h1 className={ui.pageTitle}>Discover posts</h1>
           <p className={ui.pageSubtitle}>
-            Open, like, or share creators&apos; posts to earn <strong>+2 coins</strong> per eligible action.
+            Open, like, share, or leave feedback to earn <strong>+2 coins</strong> per eligible action.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
@@ -86,13 +103,31 @@ export default async function DiscoveryPage({
         </div>
       </div>
 
+      {!hasOAuth && (
+        <div className={`${ui.card} mb-5 flex flex-wrap items-center justify-between gap-3 border-accent/30 bg-sky/40`}>
+          <div>
+            <p className="m-0 text-sm font-bold text-ink">Connect an account to unlock +2 coin rewards</p>
+            <p className="m-0 mt-0.5 text-[0.86rem] text-muted">
+              You can browse posts freely. Link Instagram (live), Facebook, or YouTube to claim rewards and list posts.
+            </p>
+          </div>
+          <Link className={ui.btnPrimary} href="/profile">
+            Connect account
+          </Link>
+        </div>
+      )}
+
       <StatusMessage
         status={rawParams.status}
         messages={{
-          liked: "Like recorded! +2 coins added to your wallet.",
-          shared: "Share recorded! +2 coins added to your wallet.",
-          already: "You already claimed the coin reward for this action.",
-          "owner-insufficient": "This post owner does not have enough coins right now for a reward.",
+          "liked-pending": "Like claim submitted! +2 coins held in 24h pending escrow until owner confirms or auto-settles.",
+          "shared-pending": "Share claim submitted! +2 coins held in 24h pending escrow until owner confirms or auto-settles.",
+          "feedback-rewarded": "Feedback posted! +2 coins added to your wallet.",
+          "feedback-short": "Write at least 10 characters of genuine feedback.",
+          "connect-required": "Connect an Instagram, Facebook, or YouTube account on your Profile first.",
+          cooldown: "Your account is on a temporary 48h earning cooldown due to flagged claims.",
+          already: "You already claimed the reward for this action.",
+          "owner-insufficient": "This post's escrow budget just finished and has been paused.",
           "self-blocked": "You cannot earn coins on your own post.",
           failed: "Could not record your action. Please try again.",
         }}
@@ -138,6 +173,7 @@ export default async function DiscoveryPage({
           <ul className="m-0 grid list-none grid-cols-1 gap-4 p-0 md:grid-cols-2 lg:grid-cols-3">
             {posts.map((post) => {
               const platformLabel = platforms[readChoice(platforms, post.platform) ?? "youtube"];
+              const feedbackOnly = isFeedbackOnlyPlatform(post.platform);
               return (
                 <li key={post.id} className={`${ui.card} flex flex-col gap-3 p-4`}>
                   <a
@@ -162,46 +198,72 @@ export default async function DiscoveryPage({
                     )}
                   </a>
 
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className={ui.pill}>{platformLabel}</span>
-                    <span className="text-xs font-semibold text-muted">
-                      {niches[readChoice(niches, post.niche) ?? "other"]} ·{" "}
-                      {languages[readChoice(languages, post.language) ?? "other"]}
+                    <span className="text-xs font-semibold text-muted tabular-nums">
+                      {post.escrow_balance} coins left
                     </span>
                   </div>
 
                   <div>
                     <h3 className="m-0 line-clamp-2 text-[1rem] leading-snug">{post.title}</h3>
-                    {post.creator_name && (
-                      <p className="m-0 mt-1 text-xs font-medium text-muted">By {post.creator_name}</p>
-                    )}
+                    <p className="m-0 mt-1 text-xs font-medium text-muted">
+                      {niches[readChoice(niches, post.niche) ?? "other"]} ·{" "}
+                      {languages[readChoice(languages, post.language) ?? "other"]}
+                      {post.creator_name ? ` · By ${post.creator_name}` : ""}
+                    </p>
                   </div>
 
                   <div className="mt-auto grid gap-2 pt-1">
-                    <div className="grid grid-cols-2 gap-2">
-                      <form action={engage}>
-                        <input type="hidden" name="campaign_id" value={post.id} />
-                        <input type="hidden" name="action_kind" value="eligible_like" />
-                        <SubmitButton
-                          variant={post.liked_by_me ? "secondary" : "primary"}
-                          busy="Saving…"
-                          disabled={post.liked_by_me}
-                        >
-                          {post.liked_by_me ? `Liked (${post.likes})` : `Like +2 (${post.likes})`}
-                        </SubmitButton>
-                      </form>
-                      <form action={engage}>
-                        <input type="hidden" name="campaign_id" value={post.id} />
-                        <input type="hidden" name="action_kind" value="eligible_share" />
-                        <SubmitButton
-                          variant="secondary"
-                          busy="Saving…"
-                          disabled={post.shared_by_me}
-                        >
-                          {post.shared_by_me ? `Shared (${post.shares})` : `Share +2 (${post.shares})`}
-                        </SubmitButton>
-                      </form>
-                    </div>
+                    {feedbackOnly ? (
+                      post.my_feedback_status ? (
+                        <div className="rounded-xl bg-mint px-3 py-2 text-xs font-semibold text-success">
+                          Feedback rewarded (+2 coins) · {post.feedbacks} total
+                        </div>
+                      ) : (
+                        <form className="grid gap-2" action={engage}>
+                          <input type="hidden" name="campaign_id" value={post.id} />
+                          <input type="hidden" name="action_kind" value="in_app_feedback" />
+                          <input
+                            className={`${ui.input} min-h-[36px] text-xs`}
+                            name="feedback_text"
+                            placeholder="Write genuine feedback (10+ chars)…"
+                            minLength={10}
+                            maxLength={500}
+                            required
+                            disabled={!hasOAuth}
+                          />
+                          <SubmitButton busy="Submitting…" disabled={!hasOAuth}>
+                            Post feedback +2 ({post.feedbacks})
+                          </SubmitButton>
+                        </form>
+                      )
+                    ) : (
+                      <div className="grid grid-cols-2 gap-2">
+                        <form action={engage}>
+                          <input type="hidden" name="campaign_id" value={post.id} />
+                          <input type="hidden" name="action_kind" value="eligible_like" />
+                          <SubmitButton
+                            variant={post.my_like_status ? "secondary" : "primary"}
+                            busy="Saving…"
+                            disabled={!hasOAuth || Boolean(post.my_like_status)}
+                          >
+                            {actionLabel("Like", post.my_like_status, post.likes)}
+                          </SubmitButton>
+                        </form>
+                        <form action={engage}>
+                          <input type="hidden" name="campaign_id" value={post.id} />
+                          <input type="hidden" name="action_kind" value="eligible_share" />
+                          <SubmitButton
+                            variant="secondary"
+                            busy="Saving…"
+                            disabled={!hasOAuth || Boolean(post.my_share_status)}
+                          >
+                            {actionLabel("Share", post.my_share_status, post.shares)}
+                          </SubmitButton>
+                        </form>
+                      </div>
+                    )}
 
                     <div className="flex items-center justify-between gap-2 pt-0.5">
                       <a

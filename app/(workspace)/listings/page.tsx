@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ChoiceField, StatusMessage } from "@/app/fields";
 import { SubmitButton } from "@/app/submit-button";
@@ -36,8 +37,33 @@ async function publish(form: FormData) {
     .from("campaigns")
     .insert({ ...link, title, niche, language, state, preview_url: previewUrl });
   if (error?.code === "23505") redirect("/listings?status=duplicate");
+  if (error?.code === "PT403") redirect("/listings?status=connect-required");
   if (error?.code === "PT409") redirect("/listings?status=insufficient");
   redirect(error ? "/listings?status=failed" : `/listings?status=${state === "draft" ? "draft" : "published"}`);
+}
+
+async function topUpEscrow(form: FormData) {
+  "use server";
+  const { client } = await requireMember();
+  const id = String(form.get("id") ?? "").trim();
+  if (!id) redirect("/listings?status=failed");
+  const { error } = await client.rpc("top_up_campaign_escrow", { p_campaign_id: id });
+  if (error?.code === "PT409") redirect("/listings?status=insufficient");
+  redirect(error ? "/listings?status=failed" : "/listings?status=topped-up");
+}
+
+async function reviewClaim(form: FormData) {
+  "use server";
+  const { client } = await requireMember();
+  const id = String(form.get("id") ?? "").trim();
+  const decision = String(form.get("decision") ?? "").trim();
+  if (!id || (decision !== "approve" && decision !== "flag")) redirect("/listings?status=failed");
+  const { error } = await client.rpc("review_campaign_engagement", {
+    p_engagement_id: id,
+    p_decision: decision,
+  });
+  if (error) redirect("/listings?status=failed");
+  redirect(decision === "approve" ? "/listings?status=claim-approved" : "/listings?status=claim-flagged");
 }
 
 async function setState(form: FormData) {
@@ -61,10 +87,10 @@ async function setState(form: FormData) {
 export default async function ListingsPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
   const { client, memberId } = await requireMember();
   const { status } = await searchParams;
-  const [{ data, error }, balance, igConn, profileRes] = await Promise.all([
+  const [{ data, error }, balance, igConn, profileRes, oauthCheck] = await Promise.all([
     client
       .from("campaigns")
-      .select("id, title, platform, niche, language, canonical_url, state")
+      .select("id, title, platform, niche, language, canonical_url, state, escrow_balance")
       .eq("owner_id", memberId)
       .neq("state", "removed")
       .order("created_at", { ascending: false }),
@@ -76,7 +102,27 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
       .eq("provider", "instagram")
       .maybeSingle(),
     client.from("creator_profiles").select("niche, language").eq("user_id", memberId).maybeSingle(),
+    client
+      .from("social_connections")
+      .select("id")
+      .eq("user_id", memberId)
+      .in("provider", ["instagram", "facebook", "youtube"])
+      .limit(1),
   ]);
+
+  const hasOAuth = Boolean(oauthCheck.data && oauthCheck.data.length > 0);
+  const myCampaignIds = (data ?? []).map((c) => c.id);
+  const pendingClaimsRes = myCampaignIds.length
+    ? await client
+        .from("campaign_engagements")
+        .select("id, campaign_id, action_kind, created_at, feedback_text, status")
+        .in("campaign_id", myCampaignIds)
+        .eq("status", "pending")
+        .order("created_at", { ascending: false })
+        .limit(30)
+    : { data: [] };
+  const campaignTitles = new Map((data ?? []).map((c) => [c.id, c.title]));
+  const pendingClaims = pendingClaimsRes.data ?? [];
 
   const defaultNiche = readChoice(niches, profileRes.data?.niche) ?? "other";
   const defaultLanguage = readChoice(languages, profileRes.data?.language) ?? "en";
@@ -116,14 +162,72 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
         status={status}
         messages={{
           invalid: "Enter a supported public post URL and check the other fields.",
-          duplicate: "You've already submitted this post.",
+          duplicate: "This post URL is already listed on Like It Out.",
+          "connect-required": "Connect an Instagram, Facebook, or YouTube account on your Profile before publishing.",
           failed: "Could not save the change. Try again.",
-          insufficient: `You need ${listingPublishFee} coins to publish. You can keep the post as a draft.`,
+          insufficient: `You need ${listingPublishFee} available coins for refundable escrow.`,
           draft: "Draft saved. You can publish it from your listings.",
-          published: `Post published to discovery. ${listingPublishFee} coins charged.`,
-          updated: "Listing updated.",
+          published: `Post published! ${listingPublishFee} coins locked in refundable escrow.`,
+          "topped-up": `Added ${listingPublishFee} coins to this listing's escrow.`,
+          "claim-approved": "Claim approved! +2 coins released to the participant.",
+          "claim-flagged": "Claim flagged as fake. 2 coins returned to escrow and strike recorded.",
+          updated: "Listing updated. Unused escrow is refunded when paused or removed.",
         }}
       />
+
+      {!hasOAuth && (
+        <div className={`${ui.card} mb-5 flex flex-wrap items-center justify-between gap-3 border-accent/30 bg-sky/40`}>
+          <div>
+            <p className="m-0 text-sm font-bold text-ink">Connect an account before publishing</p>
+            <p className="m-0 mt-0.5 text-[0.86rem] text-muted">
+              Link Instagram (live), Facebook, or YouTube on your Profile to publish posts to discovery.
+            </p>
+          </div>
+          <Link className={ui.btnPrimary} href="/profile">
+            Connect account
+          </Link>
+        </div>
+      )}
+
+      {pendingClaims.length > 0 && (
+        <div className={`${ui.card} mb-6 grid gap-3`}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className={ui.sectionTitle}>Pending claims to review</h2>
+            <span className={`${ui.pill} tabular-nums`}>{pendingClaims.length} pending</span>
+          </div>
+          <p className="m-0 text-[0.86rem] text-muted">
+            Confirm genuine likes/shares to release +2 coins immediately, or flag fake claims (3 flags = 48h cooldown).
+          </p>
+          <ul className="m-0 grid list-none gap-2.5 p-0">
+            {pendingClaims.map((claim) => (
+              <li
+                key={claim.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-sky/30 px-4 py-3"
+              >
+                <div>
+                  <p className="m-0 text-sm font-bold text-ink">
+                    {claim.action_kind === "eligible_share" ? "Share claim" : "Like claim"} ·{" "}
+                    {campaignTitles.get(claim.campaign_id) ?? "Your post"}
+                  </p>
+                  <p className="m-0 mt-0.5 text-xs text-muted">Auto-settles after 24h if uncontested</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <form action={reviewClaim}>
+                    <input type="hidden" name="id" value={claim.id} />
+                    <input type="hidden" name="decision" value="approve" />
+                    <SubmitButton busy="Approving…">Approve (+2)</SubmitButton>
+                  </form>
+                  <form action={reviewClaim}>
+                    <input type="hidden" name="id" value={claim.id} />
+                    <input type="hidden" name="decision" value="flag" />
+                    <SubmitButton variant="danger" busy="Flagging…">Flag fake</SubmitButton>
+                  </form>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)]">
         <div className={`${ui.card} scroll-mt-20 lg:sticky lg:top-20`} id="new-listing">
@@ -132,7 +236,7 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
             {balance.data && <span className={`${ui.pill} tabular-nums`}>{balance.data.available} coins</span>}
           </div>
           <p className="mb-4 text-[0.9rem] text-muted">
-            First publish costs {listingPublishFee} coins. Drafts and pausing/resuming are free.
+            Publishing locks {listingPublishFee} coins in <strong>refundable escrow</strong> (funds ~12 actions). Unused coins refund on pause/remove.
           </p>
           <form className="grid gap-3.5" action={publish}>
             <label className={ui.fieldLabel}>
@@ -152,7 +256,7 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
               />
             </label>
             <p id="listing-url-help" className="-mt-1.5 mb-0 text-[0.83rem] text-muted">
-              Supports Instagram posts/Reels, Facebook posts/Reels, and YouTube videos/Shorts.
+              Supports Instagram, Facebook, YouTube, Threads, LinkedIn, Snapchat, Pinterest, Reddit, X, Moj, and ShareChat.
             </p>
             <ChoiceField name="niche" label="Niche" choices={niches} />
             <ChoiceField name="language" label="Language" choices={languages} />
@@ -195,8 +299,16 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
                     <span>{niches[readChoice(niches, post.niche) ?? "other"]}</span>
                     <span aria-hidden="true" className="text-field-line">·</span>
                     <span>{languages[readChoice(languages, post.language) ?? "other"]}</span>
+                    <span aria-hidden="true" className="text-field-line">·</span>
+                    <span className="font-bold text-ink tabular-nums">Escrow: {post.escrow_balance} coins</span>
                   </p>
                   <div className="flex flex-wrap items-center gap-2">
+                    <form action={topUpEscrow}>
+                      <input type="hidden" name="id" value={post.id} />
+                      <SubmitButton variant="secondary" busy="Adding…">
+                        +{listingPublishFee} escrow
+                      </SubmitButton>
+                    </form>
                     <form action={setState}>
                       <input type="hidden" name="id" value={post.id} />
                       <SubmitButton variant="secondary" name="state" value={post.state === "active" ? "paused" : "active"}>

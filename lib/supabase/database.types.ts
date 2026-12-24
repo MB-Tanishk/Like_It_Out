@@ -14,8 +14,13 @@ export type Database = {
           action_kind: string;
           campaign_id: string;
           created_at: string;
+          feedback_text: string | null;
           id: string;
           participant_id: string;
+          resolved_at: string | null;
+          resolved_by: string | null;
+          settle_after: string;
+          status: string;
           transfer_id: string | null;
         };
         ComputedFields: never;
@@ -23,16 +28,26 @@ export type Database = {
           action_kind: string;
           campaign_id: string;
           created_at?: string;
+          feedback_text?: string | null;
           id?: string;
           participant_id: string;
+          resolved_at?: string | null;
+          resolved_by?: string | null;
+          settle_after?: string;
+          status?: string;
           transfer_id?: string | null;
         };
         Update: {
           action_kind?: string;
           campaign_id?: string;
           created_at?: string;
+          feedback_text?: string | null;
           id?: string;
           participant_id?: string;
+          resolved_at?: string | null;
+          resolved_by?: string | null;
+          settle_after?: string;
+          status?: string;
           transfer_id?: string | null;
         };
         Relationships: [
@@ -49,6 +64,7 @@ export type Database = {
         Row: {
           canonical_url: string;
           created_at: string;
+          escrow_balance: number;
           id: string;
           language: string;
           niche: string;
@@ -62,6 +78,7 @@ export type Database = {
         Insert: {
           canonical_url: string;
           created_at?: string;
+          escrow_balance?: number;
           id?: string;
           language: string;
           niche: string;
@@ -74,6 +91,7 @@ export type Database = {
         Update: {
           canonical_url?: string;
           created_at?: string;
+          escrow_balance?: number;
           id?: string;
           language?: string;
           niche?: string;
@@ -504,7 +522,19 @@ export type Database = {
         }[];
       };
       record_campaign_engagement: {
-        Args: { p_action_kind: string; p_campaign_id: string };
+        Args: { p_action_kind: string; p_campaign_id: string; p_feedback_text?: string };
+        Returns: Json;
+      };
+      review_campaign_engagement: {
+        Args: { p_decision: string; p_engagement_id: string };
+        Returns: Json;
+      };
+      settle_due_engagements: {
+        Args: Record<PropertyKey, never>;
+        Returns: number;
+      };
+      top_up_campaign_escrow: {
+        Args: { p_campaign_id: string };
         Returns: Json;
       };
       resolve_listing_report: {
