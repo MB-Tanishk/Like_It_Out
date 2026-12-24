@@ -149,7 +149,7 @@ function readHookConfig(): HookConfig | null {
 
   const authTemplateKey = process.env.SUPERMAILBOX_AUTH_TEMPLATE_KEY?.trim() || "account_verification_mx8tkn77";
   const magicLinkTemplateKey =
-    process.env.SUPERMAILBOX_MAGIC_LINK_TEMPLATE_KEY?.trim() || "untitled_email_template_mx8uefrw";
+    process.env.SUPERMAILBOX_MAGIC_LINK_TEMPLATE_KEY?.trim() || "likeitout_magic_link";
   const inviteTemplateKey =
     process.env.SUPERMAILBOX_INVITE_TEMPLATE_KEY?.trim() || "untitled_email_template_mx8ub214";
   const appOrigin = getAppOrigin()?.origin ?? "";
@@ -232,7 +232,14 @@ export function buildSupermailboxAuthRequest(
     const verifyUrl = new URL("/auth/v1/verify", config.supabaseUrl);
     verifyUrl.searchParams.set("token", tokenHash);
     verifyUrl.searchParams.set("type", actionType);
-    const redirectTo = trimmedString(data?.redirect_to) || (siteOrigin ? `${siteOrigin}/auth/callback` : "");
+    const defaultCallback = siteOrigin ? `${siteOrigin}/auth/callback` : "";
+    const rawRedirect = trimmedString(data?.redirect_to);
+    let redirectTo = rawRedirect || defaultCallback;
+    if (actionType === "recovery" && siteOrigin) {
+      redirectTo = `${siteOrigin}/auth/callback?next=/auth/reset-password`;
+    } else if (defaultCallback && (!rawRedirect || !rawRedirect.includes("/auth/callback"))) {
+      redirectTo = defaultCallback;
+    }
     if (redirectTo) verifyUrl.searchParams.set("redirect_to", redirectTo);
     actionUrl = verifyUrl.href;
   }
@@ -375,5 +382,129 @@ export async function dispatchSupabaseSendEmailHook(request: Request) {
     return { ok: true as const };
   } catch {
     return { ok: false as const, status: 502, error: deadline.aborted ? "supermailbox_timeout" : "supermailbox_unreachable" };
+  }
+}
+
+const DEFAULT_WELCOME_TEMPLATE_KEY = "likeitout_welcome";
+const DEFAULT_WELCOME_COINS_TEMPLATE_KEY = "likeitout_welcome_coins";
+const DEFAULT_COINS_DELAY_MS = 3_000;
+
+function resolveFirstName(displayName: string | undefined, email: string): string {
+  const rawName = trimmedString(displayName) || email.split("@")[0] || "Creator";
+  const firstWord = rawName.split(/\s+/)[0] || "Creator";
+  return firstWord.charAt(0).toUpperCase() + firstWord.slice(1);
+}
+
+async function sendTransactionalTemplate(params: {
+  baseUrl: string;
+  apiKey: string;
+  to: string;
+  templateKey: string;
+  idempotencyKey: string;
+  firstName: string;
+  actionUrl: string;
+}) {
+  const currentYear = String(new Date().getUTCFullYear());
+  const response = await fetch(`${params.baseUrl}/v1/send/transactional`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-api-key": params.apiKey,
+    },
+    body: JSON.stringify({
+      to: params.to,
+      templateKey: params.templateKey,
+      productCode: "likeitout",
+      fromName: "LikeItOut",
+      idempotencyKey: params.idempotencyKey,
+      variables: {
+        appName: "Like It Out",
+        first_name: params.firstName,
+        action_url: params.actionUrl,
+        actionUrl: params.actionUrl,
+        company_name: "Like It Out",
+        company_address: "India",
+        current_year: currentYear,
+      },
+    }),
+    redirect: "error",
+    signal: AbortSignal.timeout(8000),
+  });
+  void response.body?.cancel().catch(() => {});
+  return response;
+}
+
+/**
+ * Sends the Welcome email immediately after account verification, then sends
+ * the 100 Coins Credited email shortly afterwards. Both calls use scoped
+ * user-level idempotency keys so SupermailBox delivers each email only once.
+ */
+export async function sendWelcomeAndCoinsEmails(params: {
+  userId: string;
+  email: string;
+  displayName?: string;
+  appOrigin: string;
+  coinsDelayMs?: number;
+}) {
+  if (process.env.MAIL_ON?.trim().toLowerCase() === "false") return;
+  const rawBaseUrl = process.env.SUPERMAILBOX_BASE_URL?.trim();
+  const apiKey = process.env.SUPERMAILBOX_API_KEY?.trim();
+  if (!rawBaseUrl || !apiKey) return;
+
+  let baseUrl: string;
+  try {
+    const parsed = new URL(rawBaseUrl);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return;
+    baseUrl = parsed.origin;
+  } catch {
+    return;
+  }
+
+  const email = trimmedString(params.email);
+  if (!params.userId || !email) return;
+
+  const welcomeTemplateKey =
+    process.env.SUPERMAILBOX_WELCOME_TEMPLATE_KEY?.trim() || DEFAULT_WELCOME_TEMPLATE_KEY;
+  const coinsTemplateKey =
+    process.env.SUPERMAILBOX_WELCOME_COINS_TEMPLATE_KEY?.trim() || DEFAULT_WELCOME_COINS_TEMPLATE_KEY;
+  const firstName = resolveFirstName(params.displayName, email);
+  const delayMs = params.coinsDelayMs ?? DEFAULT_COINS_DELAY_MS;
+
+  try {
+    const welcomeRes = await sendTransactionalTemplate({
+      baseUrl,
+      apiKey,
+      to: email,
+      templateKey: welcomeTemplateKey,
+      idempotencyKey: `likeitout-welcome-${params.userId}`,
+      firstName,
+      actionUrl: new URL("/dashboard", params.appOrigin).href,
+    });
+    if (!welcomeRes.ok) {
+      console.warn("Welcome email failed", { providerStatus: welcomeRes.status });
+    }
+  } catch {
+    console.warn("Welcome email failed", { reason: "provider_unreachable" });
+  }
+
+  if (delayMs > 0) {
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+  }
+
+  try {
+    const coinsRes = await sendTransactionalTemplate({
+      baseUrl,
+      apiKey,
+      to: email,
+      templateKey: coinsTemplateKey,
+      idempotencyKey: `likeitout-welcome-coins-${params.userId}`,
+      firstName,
+      actionUrl: new URL("/wallet", params.appOrigin).href,
+    });
+    if (!coinsRes.ok) {
+      console.warn("Welcome coins email failed", { providerStatus: coinsRes.status });
+    }
+  } catch {
+    console.warn("Welcome coins email failed", { reason: "provider_unreachable" });
   }
 }
