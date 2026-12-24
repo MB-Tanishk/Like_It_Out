@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ChoiceField, StatusMessage } from "@/app/fields";
+import { StatusMessage } from "@/app/fields";
 import { SubmitButton } from "@/app/submit-button";
 import { ui } from "@/app/ui";
 import { Icon } from "@/app/ui-icon";
@@ -156,8 +156,15 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
       <div className={ui.pageHeading}>
         <div>
           <h1 className={ui.pageTitle}>My listings</h1>
-          <p className={ui.pageSubtitle}>Submit a public post link or manage your drafts and active listings.</p>
+          <p className={ui.pageSubtitle}>
+            Manage your active posts and publish directly from your connected Instagram account.
+          </p>
         </div>
+        {balance.data && (
+          <Link href="/wallet" className={`${ui.pill} py-1.5 px-3 text-[0.86rem] tabular-nums no-underline`}>
+            {balance.data.available} coins
+          </Link>
+        )}
       </div>
 
       <StatusMessage
@@ -231,53 +238,11 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
         </div>
       )}
 
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)]">
-        <div className={`${ui.card} scroll-mt-20 lg:sticky lg:top-20`} id="new-listing">
-          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-            <h2 className={ui.sectionTitle}>Add a post</h2>
-            {balance.data && <span className={`${ui.pill} tabular-nums`}>{balance.data.available} coins</span>}
-          </div>
-          <p className="mb-4 text-[0.9rem] text-muted">
-            Publishing locks {listingPublishFee} coins in <strong>refundable escrow</strong> (funds ~12 actions). Unused coins refund on pause/remove.
-          </p>
-          <form className="grid gap-3.5" action={publish}>
-            <label className={ui.fieldLabel}>
-              Post title
-              <input className={ui.input} name="title" required maxLength={120} placeholder="e.g. Behind the scenes reel" />
-            </label>
-            <label className={ui.fieldLabel}>
-              Public post URL
-              <input
-                className={ui.input}
-                name="url"
-                type="url"
-                required
-                maxLength={2048}
-                placeholder="https://"
-                aria-describedby="listing-url-help"
-              />
-            </label>
-            <p id="listing-url-help" className="-mt-1.5 mb-0 text-[0.83rem] text-muted">
-              Supports Instagram, Facebook, YouTube, Threads, LinkedIn, Snapchat, Pinterest, Reddit, X, Moj, and ShareChat.
-            </p>
-            <ChoiceField name="niche" label="Niche" choices={niches} />
-            <ChoiceField name="language" label="Language" choices={languages} />
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              <SubmitButton name="publish" value="active" busy="Publishing…">
-                Publish for {listingPublishFee} coins
-              </SubmitButton>
-              <SubmitButton variant="secondary" name="publish" value="draft">
-                Save draft
-              </SubmitButton>
-            </div>
-          </form>
+      <div id="new-listing">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className={ui.sectionTitle}>Your posts</h2>
+          {!error && data && <span className="text-[0.88rem] font-semibold text-muted">{data.length} total</span>}
         </div>
-
-        <div>
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h2 className={ui.sectionTitle}>Your posts</h2>
-            {!error && data && <span className="text-[0.88rem] font-semibold text-muted">{data.length} total</span>}
-          </div>
 
           {error ? (
             <p className="mb-4 rounded-xl bg-error-wash px-4 py-3 text-[0.92rem] font-semibold text-error" role="alert">
@@ -338,7 +303,6 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
               ))}
             </ul>
           )}
-        </div>
       </div>
 
       {igConn.data && (
