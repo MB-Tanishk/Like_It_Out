@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ChoiceField, StatusMessage } from "@/app/fields";
+import { StatusMessage } from "@/app/fields";
 import { SubmitButton } from "@/app/submit-button";
 import { ui } from "@/app/ui";
 import { Icon } from "@/app/ui-icon";
@@ -120,10 +120,15 @@ export default async function DiscoveryPage({
   const rawParams = await searchParams;
   const filters = discoveryFilters(rawParams);
   const { platform, niche, language, cursor } = filters;
-  const [{ posts, error, next, hasOAuth }, balance] = await Promise.all([
+  const [{ posts, error, next, hasOAuth, connectedPlatforms }, balance] = await Promise.all([
     readDiscovery(client, memberId, filters),
     readBalance(client, memberId),
   ]);
+  const connectedPlatformChoices = Object.fromEntries(
+    connectedPlatforms
+      .filter((key): key is keyof typeof platforms => Object.hasOwn(platforms, key))
+      .map((key) => [key, platforms[key]]),
+  ) as Partial<typeof platforms>;
 
   const filtersQuery = new URLSearchParams();
   if (platform) filtersQuery.set("platform", platform);
@@ -191,14 +196,93 @@ export default async function DiscoveryPage({
 
       <form
         action="/discover"
-        className={`${ui.card} mb-6 grid grid-cols-1 items-end gap-3.5 bg-sky sm:grid-cols-2 lg:grid-cols-[repeat(3,minmax(0,1fr))_auto]`}
+        className="mb-6 flex flex-wrap items-end gap-3 rounded-[24px] border border-carbon bg-sky px-5 py-4"
       >
-        <ChoiceField name="platform" label="Platform" choices={platforms} defaultValue={platform ?? ""} optional />
-        <ChoiceField name="niche" label="Niche" choices={niches} defaultValue={niche ?? ""} optional />
-        <ChoiceField name="language" label="Language" choices={languages} defaultValue={language ?? ""} optional />
-        <div className="flex items-center gap-2 sm:col-span-2 lg:col-span-1">
-          <button className={ui.btnPrimary}>Apply</button>
-          {hasFilters && <Link className={ui.btnQuiet} href="/discover">Clear</Link>}
+        <div className="min-w-[170px] flex-1">
+          <label htmlFor="filter-platform" className="mb-1.5 block text-[0.72rem] font-extrabold uppercase tracking-[0.04em] text-carbon">
+            Platform
+          </label>
+          <div className="relative">
+            <select
+              id="filter-platform"
+              name="platform"
+              defaultValue={platform ?? ""}
+              disabled={connectedPlatforms.length === 0}
+              className="h-[44px] w-full appearance-none rounded-full border border-carbon bg-paper pl-4 pr-10 text-[0.9rem] font-semibold text-carbon transition-colors hover:bg-sunburst/20 focus:border-carbon focus:outline-2 focus:outline-offset-2 focus:outline-violet disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <option value="">{connectedPlatforms.length ? "All connected" : "No connected platform"}</option>
+              {Object.entries(connectedPlatformChoices).map(([value, label]) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
+            </select>
+            <svg
+              aria-hidden="true"
+              className="pointer-events-none absolute right-3.5 top-1/2 size-4 -translate-y-1/2 text-carbon"
+              viewBox="0 0 20 20"
+              fill="none"
+            >
+              <path d="M5.5 7.75L10 12.25L14.5 7.75" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </div>
+        </div>
+
+        <div className="min-w-[170px] flex-1">
+          <label htmlFor="filter-niche" className="mb-1.5 block text-[0.72rem] font-extrabold uppercase tracking-[0.04em] text-carbon">
+            Niche
+          </label>
+          <div className="relative">
+            <select
+              id="filter-niche"
+              name="niche"
+              defaultValue={niche ?? ""}
+              className="h-[44px] w-full appearance-none rounded-full border border-carbon bg-paper pl-4 pr-10 text-[0.9rem] font-semibold text-carbon transition-colors hover:bg-sunburst/20 focus:border-carbon focus:outline-2 focus:outline-offset-2 focus:outline-violet"
+            >
+              <option value="">All niches</option>
+              {Object.entries(niches).map(([value, label]) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
+            </select>
+            <svg
+              aria-hidden="true"
+              className="pointer-events-none absolute right-3.5 top-1/2 size-4 -translate-y-1/2 text-carbon"
+              viewBox="0 0 20 20"
+              fill="none"
+            >
+              <path d="M5.5 7.75L10 12.25L14.5 7.75" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </div>
+        </div>
+
+        <div className="min-w-[170px] flex-1">
+          <label htmlFor="filter-language" className="mb-1.5 block text-[0.72rem] font-extrabold uppercase tracking-[0.04em] text-carbon">
+            Language
+          </label>
+          <div className="relative">
+            <select
+              id="filter-language"
+              name="language"
+              defaultValue={language ?? ""}
+              className="h-[44px] w-full appearance-none rounded-full border border-carbon bg-paper pl-4 pr-10 text-[0.9rem] font-semibold text-carbon transition-colors hover:bg-sunburst/20 focus:border-carbon focus:outline-2 focus:outline-offset-2 focus:outline-violet"
+            >
+              <option value="">All languages</option>
+              {Object.entries(languages).map(([value, label]) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
+            </select>
+            <svg
+              aria-hidden="true"
+              className="pointer-events-none absolute right-3.5 top-1/2 size-4 -translate-y-1/2 text-carbon"
+              viewBox="0 0 20 20"
+              fill="none"
+            >
+              <path d="M5.5 7.75L10 12.25L14.5 7.75" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button className={`${ui.btnPrimary} h-[44px] px-6`}>Apply</button>
+          {hasFilters && <Link className={`${ui.btnSecondary} h-[44px] px-5`} href="/discover">Clear</Link>}
         </div>
       </form>
 
