@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ChoiceField, StatusMessage } from "@/app/fields";
+import { StatusMessage } from "@/app/fields";
 import { SubmitButton } from "@/app/submit-button";
 import { ui } from "@/app/ui";
 import { Icon } from "@/app/ui-icon";
+import { PlatformIcon } from "@/app/platform-icon";
 import { languages, niches, parsePostLink, platforms, readChoice } from "@/lib/campaigns/listings";
 import { listingPublishFee } from "@/lib/credits/listing-fee";
 import { readBalance } from "@/lib/credits/wallet";
@@ -86,13 +87,18 @@ async function setState(form: FormData) {
   redirect(data && !error ? "/listings?status=updated" : "/listings?status=failed");
 }
 
-export default async function ListingsPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
+export default async function ListingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ status?: string; tab?: string }>;
+}) {
   const { client, memberId } = await requireMember();
-  const { status } = await searchParams;
+  const { status, tab } = await searchParams;
+  const activeTab = tab === "instagram" ? "instagram" : "listings";
   const [{ data, error }, balance, igConn, profileRes, oauthCheck] = await Promise.all([
     client
       .from("campaigns")
-      .select("id, title, platform, niche, language, canonical_url, state, escrow_balance")
+      .select("id, title, platform, niche, language, canonical_url, state, escrow_balance, preview_url")
       .eq("owner_id", memberId)
       .neq("state", "removed")
       .order("created_at", { ascending: false }),
@@ -156,8 +162,15 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
       <div className={ui.pageHeading}>
         <div>
           <h1 className={ui.pageTitle}>My listings</h1>
-          <p className={ui.pageSubtitle}>Submit a public post link or manage your drafts and active listings.</p>
+          <p className={ui.pageSubtitle}>
+            Manage your active posts and publish directly from your connected Instagram account.
+          </p>
         </div>
+        {balance.data && (
+          <Link href="/wallet" className={`${ui.pill} py-1.5 px-3 text-[0.86rem] tabular-nums no-underline`}>
+            {balance.data.available} coins
+          </Link>
+        )}
       </div>
 
       <StatusMessage
@@ -167,13 +180,12 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
           duplicate: "This post URL is already listed on Like It Out.",
           "connect-required": "Connect an Instagram, Facebook, or YouTube account on your Profile before publishing.",
           failed: "Could not save the change. Try again.",
-          insufficient: `You need ${listingPublishFee} available coins for refundable escrow.`,
+          insufficient: `Publishing requires ${listingPublishFee} available coins.`,
           draft: "Draft saved. You can publish it from your listings.",
-          published: `Post published! ${listingPublishFee} coins locked in refundable escrow.`,
-          "topped-up": `Added ${listingPublishFee} coins to this listing's escrow.`,
+          published: `Post published! ${listingPublishFee} coins charged — unlimited likes enabled.`,
           "claim-approved": "Claim approved! +2 coins released to the participant.",
-          "claim-flagged": "Claim flagged as fake. 2 coins returned to escrow and strike recorded.",
-          updated: "Listing updated. Unused escrow is refunded when paused or removed.",
+          "claim-flagged": "Claim flagged as fake and strike recorded.",
+          updated: "Listing updated.",
         }}
       />
 
@@ -231,53 +243,55 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
         </div>
       )}
 
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)]">
-        <div className={`${ui.card} scroll-mt-20 lg:sticky lg:top-20`} id="new-listing">
-          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-            <h2 className={ui.sectionTitle}>Add a post</h2>
-            {balance.data && <span className={`${ui.pill} tabular-nums`}>{balance.data.available} coins</span>}
-          </div>
-          <p className="mb-4 text-[0.9rem] text-muted">
-            Publishing locks {listingPublishFee} coins in <strong>refundable escrow</strong> (funds ~12 actions). Unused coins refund on pause/remove.
-          </p>
-          <form className="grid gap-3.5" action={publish}>
-            <label className={ui.fieldLabel}>
-              Post title
-              <input className={ui.input} name="title" required maxLength={120} placeholder="e.g. Behind the scenes reel" />
-            </label>
-            <label className={ui.fieldLabel}>
-              Public post URL
-              <input
-                className={ui.input}
-                name="url"
-                type="url"
-                required
-                maxLength={2048}
-                placeholder="https://"
-                aria-describedby="listing-url-help"
-              />
-            </label>
-            <p id="listing-url-help" className="-mt-1.5 mb-0 text-[0.83rem] text-muted">
-              Supports Instagram, Facebook, YouTube, Threads, LinkedIn, Snapchat, Pinterest, Reddit, X, Moj, and ShareChat.
-            </p>
-            <ChoiceField name="niche" label="Niche" choices={niches} />
-            <ChoiceField name="language" label="Language" choices={languages} />
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              <SubmitButton name="publish" value="active" busy="Publishing…">
-                Publish for {listingPublishFee} coins
-              </SubmitButton>
-              <SubmitButton variant="secondary" name="publish" value="draft">
-                Save draft
-              </SubmitButton>
-            </div>
-          </form>
-        </div>
+      {/* Clean Tab Bar */}
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-line">
+        <nav className="-mb-px flex items-center gap-1" aria-label="Listings view">
+          <Link
+            href="/listings"
+            className={`inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold no-underline transition-colors ${
+              activeTab === "listings"
+                ? "border-accent text-accent"
+                : "border-transparent text-muted hover:text-ink"
+            }`}
+          >
+            <span>My listings</span>
+            {!error && data && (
+              <span className="rounded-full bg-mist px-2 py-0.5 text-[0.72rem] font-semibold tabular-nums text-ink/80">
+                {data.length}
+              </span>
+            )}
+          </Link>
+          <Link
+            href="/listings?tab=instagram"
+            className={`inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold no-underline transition-colors ${
+              activeTab === "instagram"
+                ? "border-accent text-accent"
+                : "border-transparent text-muted hover:text-ink"
+            }`}
+          >
+            <PlatformIcon platform="instagram" size={15} />
+            <span>Instagram posts</span>
+            {igConn.data && !needsReconnect && (
+              <span className="rounded-full bg-mist px-2 py-0.5 text-[0.72rem] font-semibold tabular-nums text-ink/80">
+                {igMedia.length}
+              </span>
+            )}
+          </Link>
+        </nav>
 
-        <div>
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h2 className={ui.sectionTitle}>Your posts</h2>
-            {!error && data && <span className="text-[0.88rem] font-semibold text-muted">{data.length} total</span>}
-          </div>
+        {activeTab === "instagram" && igConn.data && !needsReconnect && (
+          <a className={`${ui.btnSecondary} mb-2`} href="/listings?tab=instagram">
+            Refresh posts
+          </a>
+        )}
+      </div>
+
+      {activeTab === "listings" ? (
+      <div id="new-listing">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className={ui.sectionTitle}>Published &amp; draft listings</h2>
+          {!error && data && <span className="text-xs font-medium text-muted tabular-nums">{data.length} total</span>}
+        </div>
 
           {error ? (
             <p className="mb-4 rounded-xl bg-error-wash px-4 py-3 text-[0.92rem] font-semibold text-error" role="alert">
@@ -288,75 +302,118 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
               <p className="m-0 text-muted">Your drafts and published posts will appear here.</p>
             </div>
           ) : (
-            <ul className="m-0 grid list-none gap-3.5 p-0">
-              {data.map((post) => (
-                <li key={post.id} className={ui.listCard}>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="m-0 text-[1.06rem]">{post.title}</h3>
-                    <span className={stateBadge[post.state] ?? ui.pill}>{post.state}</span>
-                  </div>
-                  <p className="mt-1.5 mb-3.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.85rem] text-muted">
-                    <span>{platforms[readChoice(platforms, post.platform) ?? "youtube"]}</span>
-                    <span aria-hidden="true" className="text-field-line">·</span>
-                    <span>{niches[readChoice(niches, post.niche) ?? "other"]}</span>
-                    <span aria-hidden="true" className="text-field-line">·</span>
-                    <span>{languages[readChoice(languages, post.language) ?? "other"]}</span>
-                    <span aria-hidden="true" className="text-field-line">·</span>
-                    <span className="font-bold text-ink tabular-nums">Escrow: {post.escrow_balance} coins</span>
-                  </p>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <form action={topUpEscrow}>
-                      <input type="hidden" name="id" value={post.id} />
-                      <SubmitButton variant="secondary" busy="Adding…">
-                        +{listingPublishFee} escrow
-                      </SubmitButton>
-                    </form>
-                    <form action={setState}>
-                      <input type="hidden" name="id" value={post.id} />
-                      <SubmitButton variant="secondary" name="state" value={post.state === "active" ? "paused" : "active"}>
-                        {post.state === "active" ? "Pause" : post.state === "draft" ? `Publish (${listingPublishFee} coins)` : "Resume"}
-                      </SubmitButton>
-                    </form>
-                    <a className={ui.btnQuiet} href={post.canonical_url} target="_blank" rel="noopener noreferrer">
-                      Open <span className="sr-only">{post.title}</span>
-                      <Icon name="external" size={15} />
+            <ul className="m-0 grid list-none grid-cols-1 gap-4 p-0 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {data.map((post) => {
+                const platformLabel = platforms[readChoice(platforms, post.platform) ?? "youtube"];
+                return (
+                  <li key={post.id} className="flex flex-col overflow-hidden rounded-xl border border-line bg-paper shadow-xs transition-colors hover:border-field-line">
+                    <a
+                      href={post.canonical_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="block border-b border-line bg-sky"
+                    >
+                      {post.preview_url ? (
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img
+                          src={post.preview_url}
+                          alt={post.title}
+                          className="aspect-[4/3] w-full object-cover"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <div className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-1.5 text-xs font-medium text-muted">
+                          <PlatformIcon platform={post.platform} size={24} />
+                          <span>{platformLabel}</span>
+                        </div>
+                      )}
                     </a>
-                    <details className="group ml-auto open:mt-1 open:basis-full open:rounded-xl open:border open:border-error/25 open:bg-error-wash open:p-3">
-                      <summary className="inline-flex min-h-[40px] cursor-pointer list-none items-center rounded-full px-3 text-[0.86rem] font-bold text-error hover:bg-error-wash [&::-webkit-details-marker]:hidden">
-                        Remove
-                      </summary>
-                      <form className="mt-2 grid gap-2.5" action={setState}>
-                        <input type="hidden" name="id" value={post.id} />
-                        <p className="m-0 text-[0.84rem] text-muted">Removing this listing is permanent and cannot be undone.</p>
-                        <SubmitButton variant="danger" name="state" value="removed" busy="Removing…">
-                          Confirm removal
-                        </SubmitButton>
-                      </form>
-                    </details>
-                  </div>
-                </li>
-              ))}
+                    <div className="flex flex-1 flex-col gap-2.5 p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <span className={stateBadge[post.state] ?? ui.pill}>{post.state}</span>
+                        <span className={`${ui.pill} bg-mint text-success`}>Unlimited</span>
+                      </div>
+                      <h3 className="m-0 line-clamp-2 text-[0.92rem] leading-snug font-semibold text-ink">
+                        {post.title}
+                      </h3>
+                      <p className="m-0 flex items-center gap-1.5 text-xs font-medium text-muted">
+                        <PlatformIcon platform={post.platform} size={13} />
+                        <span>
+                          {platformLabel} · {niches[readChoice(niches, post.niche) ?? "other"]} ·{" "}
+                          {languages[readChoice(languages, post.language) ?? "other"]}
+                        </span>
+                      </p>
+                      <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-line pt-3">
+                        <form action={setState}>
+                          <input type="hidden" name="id" value={post.id} />
+                          <SubmitButton
+                            variant="secondary"
+                            className="min-h-[36px] px-3.5 text-[0.78rem]"
+                            name="state"
+                            value={post.state === "active" ? "paused" : "active"}
+                          >
+                            {post.state === "active" ? "Pause" : post.state === "draft" ? `Publish (${listingPublishFee})` : "Resume"}
+                          </SubmitButton>
+                        </form>
+                        <a
+                          className="inline-flex min-h-[36px] items-center gap-1 rounded-full px-2.5 text-[0.78rem] font-bold text-carbon no-underline hover:bg-sky"
+                          href={post.canonical_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          Open <Icon name="external" size={13} />
+                        </a>
+                        <details className="ml-auto open:mt-1 open:basis-full open:rounded-[14px] open:border open:border-error/40 open:bg-error-wash open:p-2.5">
+                          <summary className="inline-flex min-h-[36px] cursor-pointer list-none items-center rounded-full px-2.5 text-[0.78rem] font-bold text-error hover:bg-error-wash [&::-webkit-details-marker]:hidden">
+                            Remove
+                          </summary>
+                          <form className="mt-2 grid gap-2" action={setState}>
+                            <input type="hidden" name="id" value={post.id} />
+                            <p className="m-0 text-[0.76rem] font-medium text-muted">Permanent removal — cannot be undone.</p>
+                            <SubmitButton
+                              variant="danger"
+                              className="min-h-[34px] px-3 text-[0.76rem]"
+                              name="state"
+                              value="removed"
+                              busy="Removing…"
+                            >
+                              Confirm removal
+                            </SubmitButton>
+                          </form>
+                        </details>
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           )}
-        </div>
       </div>
-
-      {igConn.data && (
-        <div className="mt-8">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      ) : !igConn.data ? (
+        <div className={`${ui.card} flex flex-wrap items-center justify-between gap-4`}>
+          <div className="flex items-center gap-3">
+            <PlatformIcon platform="instagram" size={26} />
             <div>
-              <h2 className={ui.sectionTitle}>
-                Your Instagram posts{igConn.data.provider_username ? ` · @${igConn.data.provider_username}` : ""}
-              </h2>
-              <p className="m-0 mt-0.5 text-[0.88rem] text-muted">
-                Latest posts load automatically every time you open this page — no need to reconnect.
+              <h2 className="m-0 text-sm font-semibold text-ink">No Instagram account connected</h2>
+              <p className="m-0 mt-0.5 text-xs text-muted">
+                Connect your Instagram Business or Creator account to browse and publish posts directly.
               </p>
             </div>
-            {!needsReconnect && (
-              <a className={ui.btnSecondary} href="/listings">
-                Refresh posts
-              </a>
-            )}
+          </div>
+          <Link className={ui.btnPrimary} href="/profile">
+            Connect Instagram
+          </Link>
+        </div>
+      ) : (
+        <div>
+          <div className="mb-3">
+            <h2 className={`${ui.sectionTitle} flex items-center gap-2`}>
+              <PlatformIcon platform="instagram" size={20} />
+              Connected feed{igConn.data.provider_username ? ` · @${igConn.data.provider_username}` : ""}
+            </h2>
+            <p className="m-0 mt-0.5 text-xs text-muted">
+              Latest posts load automatically every time you open this tab — no need to reconnect.
+            </p>
           </div>
 
           {needsReconnect ? (
@@ -373,7 +430,7 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
               <p className="m-0 text-muted">No public Instagram posts or Reels were returned for this account yet.</p>
             </div>
           ) : (
-            <ul className="m-0 grid list-none grid-cols-1 gap-4 p-0 sm:grid-cols-2 lg:grid-cols-3">
+            <ul className="m-0 grid list-none grid-cols-1 gap-5 p-0 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {igMedia.map((item) => {
                 const parsed = parsePostLink(item.permalink);
                 const alreadyListed = parsed ? existingUrls.has(parsed.canonical_url) : false;

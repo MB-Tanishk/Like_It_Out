@@ -6,5 +6,10 @@ export async function requireMember() {
   if (member.status === "unauthenticated") redirect("/sign-in?status=session-required");
   if (member.status !== "active") redirect("/dashboard");
 
-  return { client: member.client, memberId: member.account.id, roles: member.account.roles };
+  return {
+    client: member.client,
+    memberId: member.account.id,
+    roles: member.account.roles,
+    userMetadata: member.account.userMetadata,
+  };
 }

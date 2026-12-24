@@ -25,8 +25,11 @@ export async function proxy(request: NextRequest) {
   const config = getSupabaseConfig();
   const changes = new Map<string, Parameters<SetAllCookies>[0][number]>();
   const responseHeaders = new Headers({ "Cache-Control": "private, no-store" });
+  const hasAuthCookie = request.cookies
+    .getAll()
+    .some(({ name }) => name.startsWith("sb-") || name.startsWith("like-it-out-auth-"));
 
-  if (config) {
+  if (config && hasAuthCookie) {
     const client = createServerClient(config.url, config.key, {
       global: { fetch: fetchSupabase },
       cookieOptions: getAuthCookieOptions(config.url),

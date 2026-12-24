@@ -1,27 +1,38 @@
 @import "tailwindcss";
 
 @theme {
+  /* Clean, refined professional palette */
+  --color-carbon: #e5e7eb;
   --color-paper: #ffffff;
-  --color-page: #f5f7fb;
-  --color-sky: #dceeff;
-  --color-lavender: #e9dcff;
-  --color-mint: #dbf4e8;
-  --color-ink: #172235;
-  --color-muted: #4b5a6d;
-  --color-line: #d4dce7;
-  --color-field-line: #8996a8;
-  --color-accent: #4536b2;
-  --color-accent-hover: #35238e;
-  --color-error: #8b3140;
-  --color-error-wash: #fff0f1;
-  --color-success: #22513d;
-  --font-sans: "Manrope Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Barlow Condensed", "Manrope Variable", ui-sans-serif, sans-serif;
+  --color-page: #f8fafc;
+  --color-sky: #f1f5f9;
+  --color-electric: #2563eb;
+  --color-lavender: #eef2ff;
+  --color-mint: #ecfdf5;
+  --color-ember: #dc2626;
+  --color-sunburst: #fef3c7;
+  --color-violet: #4f46e5;
+  --color-mist: #f3f4f6;
+
+  /* Semantic tokens */
+  --color-ink: #0f172a;
+  --color-muted: #64748b;
+  --color-line: #e2e8f0;
+  --color-field-line: #cbd5e1;
+  --color-accent: #4f46e5;
+  --color-accent-hover: #4338ca;
+  --color-error: #b91c1c;
+  --color-error-wash: #fef2f2;
+  --color-success: #047857;
+
+  /* Clean typography */
+  --font-sans: "Manrope Variable", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: "Manrope Variable", ui-sans-serif, system-ui, -apple-system, sans-serif;
 }
 
 @layer base {
   body {
-    @apply bg-page font-sans text-base leading-relaxed text-ink antialiased;
+    @apply bg-page font-sans text-[14px] leading-relaxed text-ink antialiased;
   }
 
   ::selection {
@@ -29,13 +40,13 @@
   }
 
   :focus-visible {
-    @apply outline-3 outline-offset-2 outline-accent;
+    @apply outline-2 outline-offset-2 outline-accent;
   }
 
   h1,
   h2,
   h3 {
-    @apply font-extrabold leading-tight tracking-tight wrap-anywhere;
+    @apply font-semibold leading-tight tracking-[-0.02em] text-ink wrap-anywhere;
   }
 
   p {

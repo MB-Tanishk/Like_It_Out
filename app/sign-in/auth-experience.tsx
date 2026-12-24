@@ -160,6 +160,7 @@ export function AuthExperience({
   const [stepError, setStepError] = useState<string | null>(null);
 
   const resolvedStatus = unavailable ? "unavailable" : status;
+  const isVerificationSentView = resolvedStatus === "verify-sent" || resolvedStatus === "verify-resent";
   const statusInfo = resolvedStatus && Object.hasOwn(statusConfig, resolvedStatus) ? statusConfig[resolvedStatus] : null;
   const statusText =
     resolvedStatus === "sent" && inviteOnly && mode === "signin"
@@ -273,6 +274,32 @@ export function AuthExperience({
 
       {/* Right auth + onboarding card */}
       <div className="flex flex-col justify-between rounded-[26px] border border-line bg-paper p-5 sm:p-8 lg:p-10">
+        {isVerificationSentView ? (
+          <div className="my-auto flex flex-col items-center py-8 text-center">
+            <span className="mb-5 grid size-16 place-items-center rounded-full border border-ink bg-mint text-ink">
+              <Icon name="mail" size={28} />
+            </span>
+            <h2 className="m-0 text-2xl font-extrabold text-ink sm:text-3xl">Verification mail sent</h2>
+            <p className="mt-3 mb-7 max-w-sm text-sm leading-relaxed text-muted sm:text-base">
+              Verification mail has been sent to your email. Please verify your email address from your inbox to activate your account.
+            </p>
+            <a
+              href="https://mail.google.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`${ui.btnPrimary} w-full max-w-xs justify-center py-3 text-[0.95rem]`}
+            >
+              Open Gmail
+              <Icon name="arrow" size={18} />
+            </a>
+            <a
+              href="/sign-in"
+              className="mt-5 text-sm font-bold text-muted underline underline-offset-4 hover:text-ink"
+            >
+              Back to Sign in
+            </a>
+          </div>
+        ) : (
         <div>
           {/* Mode switcher */}
           <div
@@ -727,6 +754,7 @@ export function AuthExperience({
             </div>
           )}
         </div>
+        )}
 
         <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4 text-xs text-muted">
           <span>Protected by Supabase Auth</span>

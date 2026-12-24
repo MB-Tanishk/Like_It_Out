@@ -49,7 +49,7 @@ export async function readDiscovery(client: Client, memberId: string, filters: R
   }
 
   const { data, error } = await query.limit(21);
-  if (error) return { error, posts: [], next: null, hasOAuth: false };
+  if (error) return { error, posts: [], next: null, hasOAuth: false, connectedPlatforms: [] as string[] };
   const page = data.slice(0, 20);
   const campaignIds = page.map((post) => post.id);
   const ownerIds = [...new Set(page.map((post) => post.owner_id))];
@@ -66,10 +66,9 @@ export async function readDiscovery(client: Client, memberId: string, filters: R
       : Promise.resolve({ data: null }),
     client
       .from("social_connections")
-      .select("id")
+      .select("provider")
       .eq("user_id", memberId)
-      .in("provider", ["instagram", "facebook", "youtube"])
-      .limit(1),
+      .in("provider", ["instagram", "facebook", "youtube"]),
   ]);
 
   const names = new Map(profiles?.data?.map(({ user_id, display_name }) => [user_id, display_name]));
@@ -111,9 +110,11 @@ export async function readDiscovery(client: Client, memberId: string, filters: R
   }
 
   const last = page.at(-1);
+  const connectedPlatforms = [...new Set((oauthCheck.data ?? []).map((row) => row.provider))];
   return {
     error: null,
-    hasOAuth: Boolean(oauthCheck.data && oauthCheck.data.length > 0),
+    hasOAuth: connectedPlatforms.length > 0,
+    connectedPlatforms,
     next: last && data.length > page.length ? `${last.created_at}~${last.id}` : null,
     posts: page.map(({ owner_id, preview_url, ...post }) => {
       const s = stats.get(post.id) ?? {
