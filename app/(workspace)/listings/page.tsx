@@ -267,7 +267,7 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
                     <span aria-hidden="true" className="text-field-line">·</span>
                     <span>{languages[readChoice(languages, post.language) ?? "other"]}</span>
                     <span aria-hidden="true" className="text-field-line">·</span>
-                    <span className="font-bold text-ink tabular-nums">Escrow: {post.escrow_balance} coins</span>
+                    <span className={`${ui.pill} bg-sunburst tabular-nums`}>Escrow: {post.escrow_balance} coins</span>
                   </p>
                   <div className="flex flex-wrap items-center gap-2">
                     <form action={topUpEscrow}>
@@ -337,7 +337,7 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
               <p className="m-0 text-muted">No public Instagram posts or Reels were returned for this account yet.</p>
             </div>
           ) : (
-            <ul className="m-0 grid list-none grid-cols-1 gap-4 p-0 sm:grid-cols-2 lg:grid-cols-3">
+            <ul className="m-0 grid list-none grid-cols-1 gap-5 p-0 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {igMedia.map((item) => {
                 const parsed = parsePostLink(item.permalink);
                 const alreadyListed = parsed ? existingUrls.has(parsed.canonical_url) : false;

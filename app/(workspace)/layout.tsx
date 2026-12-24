@@ -6,20 +6,24 @@ import { WorkspaceNav } from "./workspace-nav";
 
 export default function WorkspaceLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="grid grid-cols-1 items-start gap-y-3.5 pt-2.5 pb-12 md:grid-cols-[204px_minmax(0,1fr)] md:grid-rows-[auto_1fr] md:gap-x-8 md:pt-6 md:pb-16 lg:gap-x-12">
-      <WorkspaceNav />
-      <div className="min-w-0 md:col-start-2 md:row-span-2 md:row-start-1">{children}</div>
-      <div className="mt-2 border-t border-line pt-4 md:col-start-1 md:row-start-2 md:mt-0 md:pt-3">
-        <form action={signOut}>
-          <SubmitButton
-            variant="quiet"
-            className="w-full justify-center rounded-xl border-line bg-paper md:justify-start md:border-transparent md:bg-transparent md:px-3.5"
-            busy="Signing out…"
-          >
-            <Icon name="logout" size={18} />
-            <span>Sign out</span>
-          </SubmitButton>
-        </form>
+    <div className="grid min-h-[calc(100dvh-69px)] w-full grid-cols-1 md:grid-cols-[248px_minmax(0,1fr)]">
+      <aside className="flex flex-col justify-between border-b border-carbon bg-sky px-4 py-4 md:sticky md:top-[69px] md:h-[calc(100dvh-69px)] md:border-r md:border-b-0 md:px-4 md:py-6">
+        <WorkspaceNav />
+        <div className="mt-4 hidden border-t border-carbon pt-4 md:block">
+          <form action={signOut}>
+            <SubmitButton
+              variant="secondary"
+              className="w-full justify-start"
+              busy="Signing out…"
+            >
+              <Icon name="logout" size={17} />
+              <span>Sign out</span>
+            </SubmitButton>
+          </form>
+        </div>
+      </aside>
+      <div className="min-w-0 w-full px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
+        {children}
       </div>
     </div>
   );

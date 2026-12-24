@@ -191,7 +191,7 @@ export default async function DiscoveryPage({
 
       <form
         action="/discover"
-        className={`${ui.card} mb-5 grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(3,minmax(0,1fr))_auto]`}
+        className={`${ui.card} mb-6 grid grid-cols-1 items-end gap-3.5 bg-sky sm:grid-cols-2 lg:grid-cols-[repeat(3,minmax(0,1fr))_auto]`}
       >
         <ChoiceField name="platform" label="Platform" choices={platforms} defaultValue={platform ?? ""} optional />
         <ChoiceField name="niche" label="Niche" choices={niches} defaultValue={niche ?? ""} optional />
@@ -226,7 +226,7 @@ export default async function DiscoveryPage({
             </div>
           )}
 
-          <ul className="m-0 grid list-none grid-cols-1 gap-4 p-0 md:grid-cols-2 lg:grid-cols-3">
+          <ul className="m-0 grid list-none grid-cols-1 gap-5 p-0 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {posts.map((post) => {
               const platformLabel = platforms[readChoice(platforms, post.platform) ?? "youtube"];
               const feedbackOnly = isFeedbackOnlyPlatform(post.platform);
@@ -256,7 +256,7 @@ export default async function DiscoveryPage({
 
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className={ui.pill}>{platformLabel}</span>
-                    <span className="text-xs font-semibold text-muted tabular-nums">
+                    <span className={`${ui.pill} bg-sunburst text-[0.74rem] tabular-nums`}>
                       {post.escrow_balance} coins left
                     </span>
                   </div>

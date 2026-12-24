@@ -5,34 +5,34 @@ import { usePathname } from "next/navigation";
 import { Icon } from "@/app/ui-icon";
 
 const items = [
-  { path: "/dashboard", label: "Overview", icon: "home" },
-  { path: "/discover", label: "Discover", icon: "discover" },
-  { path: "/listings", label: "Listings", icon: "listings" },
-  { path: "/wallet", label: "Wallet", icon: "wallet" },
-  { path: "/profile", label: "Profile", icon: "profile" },
+  { path: "/dashboard", label: "Overview", icon: "home", activeBg: "bg-sunburst" },
+  { path: "/discover", label: "Discover", icon: "discover", activeBg: "bg-mint" },
+  { path: "/listings", label: "Listings", icon: "listings", activeBg: "bg-lavender" },
+  { path: "/wallet", label: "Wallet", icon: "wallet", activeBg: "bg-sunburst" },
+  { path: "/profile", label: "Profile", icon: "profile", activeBg: "bg-paper" },
 ] as const;
 
 export function WorkspaceNav() {
   const pathname = usePathname();
   return (
     <nav
-      className="grid grid-cols-5 gap-1 border-b border-line pb-2 md:col-start-1 md:row-start-1 md:grid-cols-1 md:gap-1 md:border-b-0 md:pb-0"
+      className="grid grid-cols-5 gap-1.5 md:grid-cols-1 md:gap-2"
       aria-label="Creator workspace"
     >
-      {items.map(({ path, label, icon }) => {
+      {items.map(({ path, label, icon, activeBg }) => {
         const active = pathname === path;
         return (
           <Link
             key={path}
             href={path}
             aria-current={active ? "page" : undefined}
-            className={`flex min-h-[54px] flex-col items-center justify-center gap-0.5 rounded-xl border px-1 py-1.5 text-center text-[0.72rem] no-underline transition-colors motion-reduce:transition-none md:min-h-[44px] md:flex-row md:justify-start md:gap-3 md:px-3.5 md:py-2 md:text-left md:text-[0.9rem] ${
+            className={`flex min-h-[50px] flex-col items-center justify-center gap-1 rounded-full border px-2 py-2 text-center text-[0.72rem] tracking-[0.03em] uppercase no-underline transition-colors motion-reduce:transition-none md:min-h-[46px] md:flex-row md:justify-start md:gap-3 md:px-4 md:text-left md:text-[0.82rem] ${
               active
-                ? "border-accent/25 bg-sky font-extrabold text-ink"
-                : "border-transparent font-bold text-muted hover:bg-paper hover:text-ink"
+                ? `border-carbon ${activeBg} font-bold text-carbon`
+                : "border-transparent font-bold text-carbon/75 hover:border-carbon hover:bg-paper hover:text-carbon"
             }`}
           >
-            <Icon name={icon} size={19} />
+            <Icon name={icon} size={18} />
             <span>{label}</span>
           </Link>
         );

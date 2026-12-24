@@ -1,44 +1,68 @@
 @import "tailwindcss";
 
 @theme {
+  /* Slush-inspired design.md palette */
+  --color-carbon: #000000;
   --color-paper: #ffffff;
-  --color-page: #f5f7fb;
+  --color-page: #f4f7fc;
   --color-sky: #dceeff;
-  --color-lavender: #e9dcff;
-  --color-mint: #dbf4e8;
-  --color-ink: #172235;
-  --color-muted: #4b5a6d;
-  --color-line: #d4dce7;
-  --color-field-line: #8996a8;
-  --color-accent: #4536b2;
-  --color-accent-hover: #35238e;
-  --color-error: #8b3140;
-  --color-error-wash: #fff0f1;
-  --color-success: #22513d;
+  --color-electric: #4da2ff;
+  --color-lavender: #e9ccff;
+  --color-mint: #55db9c;
+  --color-ember: #fb4903;
+  --color-sunburst: #ffd731;
+  --color-violet: #5c4ade;
+  --color-mist: #e9e9e9;
+
+  /* Semantic aliases */
+  --color-ink: #000000;
+  --color-muted: #454545;
+  --color-line: #000000;
+  --color-field-line: #000000;
+  --color-accent: #5c4ade;
+  --color-accent-hover: #4736c4;
+  --color-error: #9f1212;
+  --color-error-wash: #ffe8e3;
+  --color-success: #000000;
+
+  /* Typography */
   --font-sans: "Manrope Variable", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Barlow Condensed", "Manrope Variable", ui-sans-serif, sans-serif;
 }
 
 @layer base {
   body {
-    @apply bg-page font-sans text-base leading-relaxed text-ink antialiased;
+    @apply bg-page font-sans text-[15px] leading-[1.45] tracking-[-0.01em] text-carbon antialiased;
   }
 
   ::selection {
-    @apply bg-lavender text-ink;
+    @apply bg-sunburst text-carbon;
   }
 
   :focus-visible {
-    @apply outline-3 outline-offset-2 outline-accent;
+    @apply outline-2 outline-offset-2 outline-violet;
   }
 
   h1,
   h2,
   h3 {
-    @apply font-extrabold leading-tight tracking-tight wrap-anywhere;
+    @apply font-extrabold leading-[1.08] tracking-[-0.02em] text-carbon wrap-anywhere;
   }
 
   p {
     @apply wrap-anywhere;
   }
+}
+
+@keyframes marquee {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-marquee {
+  animation: marquee 24s linear infinite;
 }
