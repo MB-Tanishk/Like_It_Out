@@ -33,9 +33,11 @@ async function publish(form: FormData) {
   const rawPreview = String(form.get("preview_url") ?? "").trim();
   const previewUrl =
     rawPreview && rawPreview.length <= 2048 && rawPreview.startsWith("https://") ? rawPreview : null;
+  const rawMediaId = String(form.get("provider_media_id") ?? "").trim();
+  const providerMediaId = rawMediaId && /^[0-9]{1,40}$/.test(rawMediaId) ? rawMediaId : null;
   const { error } = await client
     .from("campaigns")
-    .insert({ ...link, title, niche, language, state, preview_url: previewUrl });
+    .insert({ ...link, title, niche, language, state, preview_url: previewUrl, provider_media_id: providerMediaId });
   if (error?.code === "23505") redirect("/listings?status=duplicate");
   if (error?.code === "PT403") redirect("/listings?status=connect-required");
   if (error?.code === "PT409") redirect("/listings?status=insufficient");
@@ -409,6 +411,7 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
                           <input type="hidden" name="title" value={item.title} />
                           <input type="hidden" name="url" value={item.permalink} />
                           <input type="hidden" name="preview_url" value={item.imageUrl ?? ""} />
+                          <input type="hidden" name="provider_media_id" value={item.id} />
                           <input type="hidden" name="niche" value={defaultNiche} />
                           <input type="hidden" name="language" value={defaultLanguage} />
                           <SubmitButton name="publish" value="active" busy="Publishing…">

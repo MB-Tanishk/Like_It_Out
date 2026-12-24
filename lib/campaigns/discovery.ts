@@ -35,7 +35,7 @@ export async function readDiscovery(client: Client, memberId: string, filters: R
 
   let query = client
     .from("campaigns")
-    .select("title, canonical_url, platform, id, owner_id, created_at, niche, language, preview_url, escrow_balance")
+    .select("title, canonical_url, platform, id, owner_id, created_at, niche, language, preview_url, provider_media_id, escrow_balance")
     .eq("state", "active")
     .neq("owner_id", memberId)
     .order("created_at", { ascending: false })

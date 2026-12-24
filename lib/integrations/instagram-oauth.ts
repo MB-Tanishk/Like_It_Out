@@ -243,3 +243,51 @@ export async function fetchInstagramMedia(
     return { items: [], tokenExpired: false };
   }
 }
+
+export type InstagramLikeResult =
+  | { ok: true }
+  | { ok: false; error: string; tokenExpired?: boolean; missingPermission?: boolean };
+
+/**
+ * Publishes a user-triggered Like on an Instagram media object using the
+ * official Meta Graph API (requires instagram_manage_engagement).
+ * Never logs access tokens.
+ */
+export async function publishInstagramLike(
+  accessToken: string,
+  igUserId: string,
+  mediaId: string,
+): Promise<InstagramLikeResult> {
+  try {
+    const url = new URL(`https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(igUserId)}/likes`);
+    const res = await fetch(url.href, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({ media_id: mediaId }),
+      cache: "no-store",
+    });
+
+    if (res.ok) {
+      const data = (await res.json().catch(() => ({}))) as { success?: boolean };
+      if (data.success !== false) return { ok: true };
+    }
+
+    const errBody = (await res.json().catch(() => null)) as {
+      error?: { code?: number; message?: string };
+    } | null;
+    const code = errBody?.error?.code;
+    const msg = errBody?.error?.message ?? "like_failed";
+    if (res.status === 401 || code === 190) {
+      return { ok: false, error: msg, tokenExpired: true };
+    }
+    if (code === 10 || code === 200 || code === 3 || /permission|capability/i.test(msg)) {
+      return { ok: false, error: msg, missingPermission: true };
+    }
+    return { ok: false, error: msg };
+  } catch {
+    return { ok: false, error: "network_error" };
+  }
+}

@@ -71,6 +71,7 @@ export type Database = {
           owner_id: string;
           platform: string;
           preview_url: string | null;
+          provider_media_id: string | null;
           state: string;
           title: string;
         };
@@ -85,6 +86,7 @@ export type Database = {
           owner_id?: string;
           platform: string;
           preview_url?: string | null;
+          provider_media_id?: string | null;
           state?: string;
           title: string;
         };
@@ -98,6 +100,7 @@ export type Database = {
           owner_id?: string;
           platform?: string;
           preview_url?: string | null;
+          provider_media_id?: string | null;
           state?: string;
           title?: string;
         };
@@ -532,6 +535,10 @@ export type Database = {
       settle_due_engagements: {
         Args: Record<PropertyKey, never>;
         Returns: number;
+      };
+      settle_verified_like: {
+        Args: { p_campaign_id: string; p_participant_id: string };
+        Returns: Json;
       };
       top_up_campaign_escrow: {
         Args: { p_campaign_id: string };

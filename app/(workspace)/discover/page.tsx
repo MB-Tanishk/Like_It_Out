@@ -7,7 +7,9 @@ import { Icon } from "@/app/ui-icon";
 import { isFeedbackOnlyPlatform, languages, niches, platforms, readChoice } from "@/lib/campaigns/listings";
 import { discoveryFilters, readDiscovery } from "@/lib/campaigns/discovery";
 import { readBalance } from "@/lib/credits/wallet";
+import { publishInstagramLike } from "@/lib/integrations/instagram-oauth";
 import { requireMember } from "@/lib/identity/require-member";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Discover" };
@@ -21,16 +23,65 @@ function actionLabel(base: string, status: string | null, count: number) {
 
 async function engage(form: FormData) {
   "use server";
-  const { client } = await requireMember();
+  const { client, memberId } = await requireMember();
   const campaignId = String(form.get("campaign_id") ?? "").trim();
   const actionKind = String(form.get("action_kind") ?? "").trim();
   const feedbackText = String(form.get("feedback_text") ?? "").trim();
+  const platform = String(form.get("platform") ?? "").trim();
+  const mediaId = String(form.get("provider_media_id") ?? "").trim();
 
   if (
     !campaignId ||
     (actionKind !== "eligible_like" && actionKind !== "eligible_share" && actionKind !== "in_app_feedback")
   ) {
     redirect("/discover?status=failed");
+  }
+
+  // Real user-triggered Instagram API Like (instant +2 coins ONLY after Meta confirms success).
+  if (actionKind === "eligible_like" && platform === "instagram" && mediaId && /^[0-9]{1,40}$/.test(mediaId)) {
+    const admin = createSupabaseAdminClient();
+    if (!admin) redirect("/discover?status=ig-unconfigured");
+
+    const [{ data: igConn }, { data: igToken }] = await Promise.all([
+      admin
+        .from("social_connections")
+        .select("provider_user_id")
+        .eq("user_id", memberId)
+        .eq("provider", "instagram")
+        .maybeSingle(),
+      admin
+        .from("social_connection_tokens")
+        .select("access_token")
+        .eq("user_id", memberId)
+        .eq("provider", "instagram")
+        .maybeSingle(),
+    ]);
+
+    if (!igConn?.provider_user_id) {
+      redirect("/discover?status=connect-required");
+    }
+    if (!igToken?.access_token) {
+      redirect("/discover?status=ig-reconnect");
+    }
+
+    const likeResult = await publishInstagramLike(igToken.access_token, igConn.provider_user_id, mediaId);
+    if (!likeResult.ok) {
+      if (likeResult.tokenExpired) redirect("/discover?status=ig-reconnect");
+      if (likeResult.missingPermission) redirect("/discover?status=ig-permission");
+      redirect("/discover?status=ig-like-failed");
+    }
+
+    const { data: settled, error: settleError } = await admin.rpc("settle_verified_like", {
+      p_campaign_id: campaignId,
+      p_participant_id: memberId,
+    });
+    if (settleError) {
+      if (settleError.code === "PT409") redirect("/discover?status=owner-insufficient");
+      if (settleError.code === "23514") redirect("/discover?status=self-blocked");
+      redirect("/discover?status=failed");
+    }
+    const settledStatus = (settled as { status?: string } | null)?.status;
+    redirect(settledStatus === "already_recorded" ? "/discover?status=already" : "/discover?status=liked-verified");
   }
 
   const { data, error } = await client.rpc("record_campaign_engagement", {
@@ -120,7 +171,12 @@ export default async function DiscoveryPage({
       <StatusMessage
         status={rawParams.status}
         messages={{
+          "liked-verified": "Liked on Instagram! +2 coins added to your wallet instantly.",
           "liked-pending": "Like claim submitted! +2 coins held in 24h pending escrow until owner confirms or auto-settles.",
+          "ig-permission": "Instagram denied the like request: enable instagram_manage_engagement permission in your Meta app and reconnect.",
+          "ig-reconnect": "Your Instagram session expired. Reconnect Instagram on your Profile and try again.",
+          "ig-unconfigured": "Instagram API liking is not configured on this environment yet.",
+          "ig-like-failed": "Instagram could not publish the like right now. Please try again.",
           "shared-pending": "Share claim submitted! +2 coins held in 24h pending escrow until owner confirms or auto-settles.",
           "feedback-rewarded": "Feedback posted! +2 coins added to your wallet.",
           "feedback-short": "Write at least 10 characters of genuine feedback.",
@@ -243,6 +299,8 @@ export default async function DiscoveryPage({
                         <form action={engage}>
                           <input type="hidden" name="campaign_id" value={post.id} />
                           <input type="hidden" name="action_kind" value="eligible_like" />
+                          <input type="hidden" name="platform" value={post.platform} />
+                          <input type="hidden" name="provider_media_id" value={post.provider_media_id ?? ""} />
                           <SubmitButton
                             variant={post.my_like_status ? "secondary" : "primary"}
                             busy="Saving…"
