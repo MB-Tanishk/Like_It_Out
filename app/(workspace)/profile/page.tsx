@@ -44,11 +44,10 @@ export default async function ProfilePage({
 }: {
   searchParams: Promise<{ status?: string; instagram?: string }>;
 }) {
-  const { client, memberId } = await requireMember();
+  const { client, memberId, userMetadata } = await requireMember();
   const { status, instagram } = await searchParams;
-  const [{ data, error }, authUser, igConnection] = await Promise.all([
+  const [{ data, error }, igConnection] = await Promise.all([
     client.from("creator_profiles").select("*").eq("user_id", memberId).maybeSingle(),
-    client.auth.getUser(),
     client
       .from("social_connections")
       .select("provider_user_id, provider_username, account_type, connected_at")
@@ -99,7 +98,8 @@ export default async function ProfilePage({
       {error ? (
         <p className="text-error">Could not load your profile.</p>
       ) : (
-        <form action={saveProfile} className={`${ui.card} grid max-w-[38rem] gap-3.5`}>
+        <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
+          <form action={saveProfile} className={`${ui.card} grid gap-4`}>
           <label className={ui.fieldLabel}>
             Display name
             <input
@@ -142,9 +142,8 @@ export default async function ProfilePage({
           </label>
           <SubmitButton>Save profile</SubmitButton>
         </form>
-      )}
-
-      <div className={`${ui.card} mt-6 grid max-w-[38rem] gap-3.5`}>
+        <div className="grid gap-6">
+          <div className={`${ui.card} grid gap-4 bg-lavender/60`}>
         <div>
           <h2 className={ui.sectionTitle}>Connected accounts</h2>
           <p className="mt-1 mb-0 text-sm text-muted">
@@ -182,7 +181,7 @@ export default async function ProfilePage({
         )}
       </div>
 
-      <div className={`${ui.card} mt-6 grid max-w-[38rem] gap-3.5`}>
+      <div className={`${ui.card} grid gap-4`}>
         <div>
           <h2 className={ui.sectionTitle}>Password &amp; security</h2>
           <p className="mt-1 mb-0 text-sm text-muted">
@@ -214,6 +213,9 @@ export default async function ProfilePage({
           </SubmitButton>
         </form>
       </div>
+        </div>
+      </div>
+      )}
     </section>
   );
 }

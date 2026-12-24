@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ChoiceField, StatusMessage } from "@/app/fields";
+import { StatusMessage } from "@/app/fields";
 import { SubmitButton } from "@/app/submit-button";
 import { ui } from "@/app/ui";
 import { Icon } from "@/app/ui-icon";
@@ -120,10 +120,15 @@ export default async function DiscoveryPage({
   const rawParams = await searchParams;
   const filters = discoveryFilters(rawParams);
   const { platform, niche, language, cursor } = filters;
-  const [{ posts, error, next, hasOAuth }, balance] = await Promise.all([
+  const [{ posts, error, next, hasOAuth, connectedPlatforms }, balance] = await Promise.all([
     readDiscovery(client, memberId, filters),
     readBalance(client, memberId),
   ]);
+  const connectedPlatformChoices = Object.fromEntries(
+    connectedPlatforms
+      .filter((key): key is keyof typeof platforms => Object.hasOwn(platforms, key))
+      .map((key) => [key, platforms[key]]),
+  ) as Partial<typeof platforms>;
 
   const filtersQuery = new URLSearchParams();
   if (platform) filtersQuery.set("platform", platform);
@@ -183,7 +188,7 @@ export default async function DiscoveryPage({
           "connect-required": "Connect an Instagram, Facebook, or YouTube account on your Profile first.",
           cooldown: "Your account is on a temporary 48h earning cooldown due to flagged claims.",
           already: "You already claimed the reward for this action.",
-          "owner-insufficient": "This post's escrow budget just finished and has been paused.",
+          "owner-insufficient": "This listing is temporarily unavailable.",
           "self-blocked": "You cannot earn coins on your own post.",
           failed: "Could not record your action. Please try again.",
         }}
@@ -191,14 +196,93 @@ export default async function DiscoveryPage({
 
       <form
         action="/discover"
-        className={`${ui.card} mb-5 grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(3,minmax(0,1fr))_auto]`}
+        className="mb-6 flex flex-wrap items-end gap-3 rounded-xl border border-line bg-paper p-4 shadow-xs"
       >
-        <ChoiceField name="platform" label="Platform" choices={platforms} defaultValue={platform ?? ""} optional />
-        <ChoiceField name="niche" label="Niche" choices={niches} defaultValue={niche ?? ""} optional />
-        <ChoiceField name="language" label="Language" choices={languages} defaultValue={language ?? ""} optional />
-        <div className="flex items-center gap-2 sm:col-span-2 lg:col-span-1">
-          <button className={ui.btnPrimary}>Apply</button>
-          {hasFilters && <Link className={ui.btnQuiet} href="/discover">Clear</Link>}
+        <div className="min-w-[160px] flex-1">
+          <label htmlFor="filter-platform" className="mb-1.5 block text-xs font-semibold text-muted">
+            Platform
+          </label>
+          <div className="relative">
+            <select
+              id="filter-platform"
+              name="platform"
+              defaultValue={platform ?? ""}
+              disabled={connectedPlatforms.length === 0}
+              className="h-[40px] w-full appearance-none rounded-lg border border-field-line bg-paper pl-3.5 pr-9 text-sm font-medium text-ink transition-colors hover:border-ink/40 focus:border-accent focus:outline-2 focus:outline-offset-0 focus:outline-accent/20 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <option value="">{connectedPlatforms.length ? "All connected" : "No connected platform"}</option>
+              {Object.entries(connectedPlatformChoices).map(([value, label]) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
+            </select>
+            <svg
+              aria-hidden="true"
+              className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted"
+              viewBox="0 0 20 20"
+              fill="none"
+            >
+              <path d="M5.5 7.75L10 12.25L14.5 7.75" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </div>
+        </div>
+
+        <div className="min-w-[160px] flex-1">
+          <label htmlFor="filter-niche" className="mb-1.5 block text-xs font-semibold text-muted">
+            Niche
+          </label>
+          <div className="relative">
+            <select
+              id="filter-niche"
+              name="niche"
+              defaultValue={niche ?? ""}
+              className="h-[40px] w-full appearance-none rounded-lg border border-field-line bg-paper pl-3.5 pr-9 text-sm font-medium text-ink transition-colors hover:border-ink/40 focus:border-accent focus:outline-2 focus:outline-offset-0 focus:outline-accent/20"
+            >
+              <option value="">All niches</option>
+              {Object.entries(niches).map(([value, label]) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
+            </select>
+            <svg
+              aria-hidden="true"
+              className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted"
+              viewBox="0 0 20 20"
+              fill="none"
+            >
+              <path d="M5.5 7.75L10 12.25L14.5 7.75" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </div>
+        </div>
+
+        <div className="min-w-[160px] flex-1">
+          <label htmlFor="filter-language" className="mb-1.5 block text-xs font-semibold text-muted">
+            Language
+          </label>
+          <div className="relative">
+            <select
+              id="filter-language"
+              name="language"
+              defaultValue={language ?? ""}
+              className="h-[40px] w-full appearance-none rounded-lg border border-field-line bg-paper pl-3.5 pr-9 text-sm font-medium text-ink transition-colors hover:border-ink/40 focus:border-accent focus:outline-2 focus:outline-offset-0 focus:outline-accent/20"
+            >
+              <option value="">All languages</option>
+              {Object.entries(languages).map(([value, label]) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
+            </select>
+            <svg
+              aria-hidden="true"
+              className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted"
+              viewBox="0 0 20 20"
+              fill="none"
+            >
+              <path d="M5.5 7.75L10 12.25L14.5 7.75" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button className={`${ui.btnPrimary} h-[40px] px-5`}>Apply</button>
+          {hasFilters && <Link className={`${ui.btnSecondary} h-[40px] px-4`} href="/discover">Clear</Link>}
         </div>
       </form>
 
@@ -226,7 +310,7 @@ export default async function DiscoveryPage({
             </div>
           )}
 
-          <ul className="m-0 grid list-none grid-cols-1 gap-4 p-0 md:grid-cols-2 lg:grid-cols-3">
+          <ul className="m-0 grid list-none grid-cols-1 gap-5 p-0 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {posts.map((post) => {
               const platformLabel = platforms[readChoice(platforms, post.platform) ?? "youtube"];
               const feedbackOnly = isFeedbackOnlyPlatform(post.platform);
@@ -256,8 +340,8 @@ export default async function DiscoveryPage({
 
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className={ui.pill}>{platformLabel}</span>
-                    <span className="text-xs font-semibold text-muted tabular-nums">
-                      {post.escrow_balance} coins left
+                    <span className={`${ui.pill} bg-mint text-success`}>
+                      +2 coins
                     </span>
                   </div>
 
