@@ -9,6 +9,42 @@ export type Json =
 export type Database = {
   public: {
     Tables: {
+      campaign_engagements: {
+        Row: {
+          action_kind: string;
+          campaign_id: string;
+          created_at: string;
+          id: string;
+          participant_id: string;
+          transfer_id: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          action_kind: string;
+          campaign_id: string;
+          created_at?: string;
+          id?: string;
+          participant_id: string;
+          transfer_id?: string | null;
+        };
+        Update: {
+          action_kind?: string;
+          campaign_id?: string;
+          created_at?: string;
+          id?: string;
+          participant_id?: string;
+          transfer_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "campaign_engagements_campaign_id_fkey";
+            columns: ["campaign_id"];
+            isOneToOne: false;
+            referencedRelation: "campaigns";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       campaigns: {
         Row: {
           canonical_url: string;
@@ -18,6 +54,7 @@ export type Database = {
           niche: string;
           owner_id: string;
           platform: string;
+          preview_url: string | null;
           state: string;
           title: string;
         };
@@ -30,6 +67,7 @@ export type Database = {
           niche: string;
           owner_id?: string;
           platform: string;
+          preview_url?: string | null;
           state?: string;
           title: string;
         };
@@ -41,6 +79,7 @@ export type Database = {
           niche?: string;
           owner_id?: string;
           platform?: string;
+          preview_url?: string | null;
           state?: string;
           title?: string;
         };
@@ -463,6 +502,10 @@ export type Database = {
           display_name: string;
           id: string;
         }[];
+      };
+      record_campaign_engagement: {
+        Args: { p_action_kind: string; p_campaign_id: string };
+        Returns: Json;
       };
       resolve_listing_report: {
         Args: { decision: string; note: string; report: string };

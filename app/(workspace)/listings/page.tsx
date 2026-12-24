@@ -29,7 +29,12 @@ async function publish(form: FormData) {
   if (!link || !title || title.length > 120 || !niche || !language) redirect("/listings?status=invalid");
 
   const state = form.get("publish") === "draft" ? "draft" : "active";
-  const { error } = await client.from("campaigns").insert({ ...link, title, niche, language, state });
+  const rawPreview = String(form.get("preview_url") ?? "").trim();
+  const previewUrl =
+    rawPreview && rawPreview.length <= 2048 && rawPreview.startsWith("https://") ? rawPreview : null;
+  const { error } = await client
+    .from("campaigns")
+    .insert({ ...link, title, niche, language, state, preview_url: previewUrl });
   if (error?.code === "23505") redirect("/listings?status=duplicate");
   if (error?.code === "PT409") redirect("/listings?status=insufficient");
   redirect(error ? "/listings?status=failed" : `/listings?status=${state === "draft" ? "draft" : "published"}`);
@@ -291,6 +296,7 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
                         <form className="mt-auto flex flex-wrap items-center gap-2 pt-1" action={publish}>
                           <input type="hidden" name="title" value={item.title} />
                           <input type="hidden" name="url" value={item.permalink} />
+                          <input type="hidden" name="preview_url" value={item.imageUrl ?? ""} />
                           <input type="hidden" name="niche" value={defaultNiche} />
                           <input type="hidden" name="language" value={defaultLanguage} />
                           <SubmitButton name="publish" value="active" busy="Publishing…">
