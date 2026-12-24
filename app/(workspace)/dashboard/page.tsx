@@ -45,14 +45,13 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   }
 
   const { account, client } = member;
-  const [balance, listings, profile, authUser] = await Promise.all([
+  const [balance, listings, profile] = await Promise.all([
     readBalance(client, account.id),
     client.from("campaigns").select("id", { count: "exact", head: true }).eq("owner_id", account.id).eq("state", "active"),
     client.from("creator_profiles").select("display_name").eq("user_id", account.id).maybeSingle(),
-    client.auth.getUser(),
   ]);
   const staff = account.roles.some((role) => role === "admin" || role === "super_admin" || role === "moderator");
-  const metadataProfile = readUserMetadataProfile(authUser.data.user?.user_metadata);
+  const metadataProfile = readUserMetadataProfile(account.userMetadata);
 
   return (
     <section aria-labelledby="dashboard-heading">
