@@ -4,6 +4,7 @@ import { StatusMessage } from "@/app/fields";
 import { SubmitButton } from "@/app/submit-button";
 import { ui } from "@/app/ui";
 import { Icon } from "@/app/ui-icon";
+import { PlatformIcon } from "@/app/platform-icon";
 import { languages, niches, parsePostLink, platforms, readChoice } from "@/lib/campaigns/listings";
 import { listingPublishFee } from "@/lib/credits/listing-fee";
 import { readBalance } from "@/lib/credits/wallet";
@@ -272,9 +273,9 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
                           loading="lazy"
                         />
                       ) : (
-                        <div className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-1 text-xs font-bold uppercase tracking-[0.03em] text-muted">
-                          <span className={ui.pill}>{platformLabel}</span>
-                          <span>Open post</span>
+                        <div className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-1.5 text-xs font-medium text-muted">
+                          <PlatformIcon platform={post.platform} size={24} />
+                          <span>{platformLabel}</span>
                         </div>
                       )}
                     </a>
@@ -286,9 +287,12 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
                       <h3 className="m-0 line-clamp-2 text-[0.92rem] leading-snug font-semibold text-ink">
                         {post.title}
                       </h3>
-                      <p className="m-0 text-xs font-medium text-muted">
-                        {platformLabel} · {niches[readChoice(niches, post.niche) ?? "other"]} ·{" "}
-                        {languages[readChoice(languages, post.language) ?? "other"]}
+                      <p className="m-0 flex items-center gap-1.5 text-xs font-medium text-muted">
+                        <PlatformIcon platform={post.platform} size={13} />
+                        <span>
+                          {platformLabel} · {niches[readChoice(niches, post.niche) ?? "other"]} ·{" "}
+                          {languages[readChoice(languages, post.language) ?? "other"]}
+                        </span>
                       </p>
                       <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-line pt-3">
                         <form action={setState}>
@@ -341,7 +345,8 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
         <div className="mt-8">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className={ui.sectionTitle}>
+              <h2 className={`${ui.sectionTitle} flex items-center gap-2`}>
+                <PlatformIcon platform="instagram" size={20} />
                 Your Instagram posts{igConn.data.provider_username ? ` · @${igConn.data.provider_username}` : ""}
               </h2>
               <p className="m-0 mt-0.5 text-[0.88rem] text-muted">

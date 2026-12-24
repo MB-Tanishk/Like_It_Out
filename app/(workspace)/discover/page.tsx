@@ -4,6 +4,7 @@ import { StatusMessage } from "@/app/fields";
 import { SubmitButton } from "@/app/submit-button";
 import { ui } from "@/app/ui";
 import { Icon } from "@/app/ui-icon";
+import { PlatformIcon } from "@/app/platform-icon";
 import { isFeedbackOnlyPlatform, languages, niches, platforms, readChoice } from "@/lib/campaigns/listings";
 import { discoveryFilters, readDiscovery } from "@/lib/campaigns/discovery";
 import { readBalance } from "@/lib/credits/wallet";
@@ -331,15 +332,19 @@ export default async function DiscoveryPage({
                         loading="lazy"
                       />
                     ) : (
-                      <div className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-1.5 px-4 text-center">
+                      <div className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-2 px-4 text-center">
+                        <PlatformIcon platform={post.platform} size={28} />
                         <span className={ui.pill}>{platformLabel}</span>
-                        <span className="text-xs font-semibold text-muted">Click to open original post</span>
+                        <span className="text-xs font-medium text-muted">Click to open original post</span>
                       </div>
                     )}
                   </a>
 
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className={ui.pill}>{platformLabel}</span>
+                    <span className={ui.pill}>
+                      <PlatformIcon platform={post.platform} size={13} />
+                      {platformLabel}
+                    </span>
                     <span className={`${ui.pill} bg-mint text-success`}>
                       +2 coins
                     </span>
