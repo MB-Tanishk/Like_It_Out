@@ -176,7 +176,7 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
           failed: "Could not save the change. Try again.",
           insufficient: `You need ${listingPublishFee} available coins for refundable escrow.`,
           draft: "Draft saved. You can publish it from your listings.",
-          published: "Post published to discovery — unlimited likes enabled (free).",
+          published: `Post published! ${listingPublishFee} coins charged — unlimited likes enabled.`,
           "claim-approved": "Claim approved! +2 coins released to the participant.",
           "claim-flagged": "Claim flagged as fake and strike recorded.",
           updated: "Listing updated.",
@@ -272,7 +272,7 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
                     <form action={setState}>
                       <input type="hidden" name="id" value={post.id} />
                       <SubmitButton variant="secondary" name="state" value={post.state === "active" ? "paused" : "active"}>
-                        {post.state === "active" ? "Pause" : post.state === "draft" ? "Publish (Free)" : "Resume"}
+                        {post.state === "active" ? "Pause" : post.state === "draft" ? `Publish (${listingPublishFee} coins)` : "Resume"}
                       </SubmitButton>
                     </form>
                     <a className={ui.btnQuiet} href={post.canonical_url} target="_blank" rel="noopener noreferrer">
@@ -372,7 +372,7 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
                           <input type="hidden" name="niche" value={defaultNiche} />
                           <input type="hidden" name="language" value={defaultLanguage} />
                           <SubmitButton name="publish" value="active" busy="Publishing…">
-                            Publish (Free)
+                            Publish ({listingPublishFee} coins)
                           </SubmitButton>
                           <SubmitButton variant="secondary" name="publish" value="draft">
                             Save draft

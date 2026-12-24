@@ -86,7 +86,7 @@ export default async function WalletPage() {
           </div>
           <div className="flex flex-col justify-between rounded-[24px] border border-carbon bg-sunburst px-6 py-5">
             <p className="m-0 text-xs font-extrabold uppercase tracking-[0.04em] text-carbon">Economy rules</p>
-            <p className="m-0 mt-2 text-sm font-bold text-carbon">Publish posts: FREE (0 coins)</p>
+            <p className="m-0 mt-2 text-sm font-bold text-carbon">Publish post: 25 coins (one-time)</p>
             <p className="m-0 text-sm font-bold text-carbon">Like / Share / Feedback: +2 coins</p>
             <p className="m-0 text-sm font-bold text-carbon">Likes per post: Unlimited</p>
           </div>
