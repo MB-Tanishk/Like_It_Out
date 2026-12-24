@@ -283,7 +283,13 @@ export async function publishInstagramLike(
     if (res.status === 401 || code === 190) {
       return { ok: false, error: msg, tokenExpired: true };
     }
-    if (code === 10 || code === 200 || code === 3 || /permission|capability/i.test(msg)) {
+    if (
+      code === 10 ||
+      code === 200 ||
+      code === 3 ||
+      (code === 100 && errBody?.error && (errBody.error as { error_subcode?: number }).error_subcode === 33) ||
+      /permission|capability|authorization/i.test(msg)
+    ) {
       return { ok: false, error: msg, missingPermission: true };
     }
     return { ok: false, error: msg };
