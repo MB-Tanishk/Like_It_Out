@@ -92,7 +92,7 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
   const [{ data, error }, balance, igConn, profileRes, oauthCheck] = await Promise.all([
     client
       .from("campaigns")
-      .select("id, title, platform, niche, language, canonical_url, state, escrow_balance")
+      .select("id, title, platform, niche, language, canonical_url, state, escrow_balance, preview_url")
       .eq("owner_id", memberId)
       .neq("state", "removed")
       .order("created_at", { ascending: false }),
@@ -252,48 +252,87 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
               <p className="m-0 text-muted">Your drafts and published posts will appear here.</p>
             </div>
           ) : (
-            <ul className="m-0 grid list-none gap-3.5 p-0">
-              {data.map((post) => (
-                <li key={post.id} className={ui.listCard}>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="m-0 text-[1.06rem]">{post.title}</h3>
-                    <span className={stateBadge[post.state] ?? ui.pill}>{post.state}</span>
-                  </div>
-                  <p className="mt-1.5 mb-3.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.85rem] text-muted">
-                    <span>{platforms[readChoice(platforms, post.platform) ?? "youtube"]}</span>
-                    <span aria-hidden="true" className="text-field-line">·</span>
-                    <span>{niches[readChoice(niches, post.niche) ?? "other"]}</span>
-                    <span aria-hidden="true" className="text-field-line">·</span>
-                    <span>{languages[readChoice(languages, post.language) ?? "other"]}</span>
-                    <span aria-hidden="true" className="text-field-line">·</span>
-                    <span className={`${ui.pill} bg-mint`}>Unlimited likes</span>
-                  </p>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <form action={setState}>
-                      <input type="hidden" name="id" value={post.id} />
-                      <SubmitButton variant="secondary" name="state" value={post.state === "active" ? "paused" : "active"}>
-                        {post.state === "active" ? "Pause" : post.state === "draft" ? `Publish (${listingPublishFee} coins)` : "Resume"}
-                      </SubmitButton>
-                    </form>
-                    <a className={ui.btnQuiet} href={post.canonical_url} target="_blank" rel="noopener noreferrer">
-                      Open <span className="sr-only">{post.title}</span>
-                      <Icon name="external" size={15} />
+            <ul className="m-0 grid list-none grid-cols-1 gap-4 p-0 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {data.map((post) => {
+                const platformLabel = platforms[readChoice(platforms, post.platform) ?? "youtube"];
+                return (
+                  <li key={post.id} className="flex flex-col overflow-hidden rounded-[20px] border border-carbon bg-paper">
+                    <a
+                      href={post.canonical_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="block border-b border-carbon bg-sky/35"
+                    >
+                      {post.preview_url ? (
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img
+                          src={post.preview_url}
+                          alt={post.title}
+                          className="aspect-[4/3] w-full object-cover"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <div className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-1 text-xs font-bold uppercase tracking-[0.03em] text-muted">
+                          <span className={ui.pill}>{platformLabel}</span>
+                          <span>Open post</span>
+                        </div>
+                      )}
                     </a>
-                    <details className="group ml-auto open:mt-1 open:basis-full open:rounded-xl open:border open:border-error/25 open:bg-error-wash open:p-3">
-                      <summary className="inline-flex min-h-[40px] cursor-pointer list-none items-center rounded-full px-3 text-[0.86rem] font-bold text-error hover:bg-error-wash [&::-webkit-details-marker]:hidden">
-                        Remove
-                      </summary>
-                      <form className="mt-2 grid gap-2.5" action={setState}>
-                        <input type="hidden" name="id" value={post.id} />
-                        <p className="m-0 text-[0.84rem] text-muted">Removing this listing is permanent and cannot be undone.</p>
-                        <SubmitButton variant="danger" name="state" value="removed" busy="Removing…">
-                          Confirm removal
-                        </SubmitButton>
-                      </form>
-                    </details>
-                  </div>
-                </li>
-              ))}
+                    <div className="flex flex-1 flex-col gap-2.5 p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <span className={stateBadge[post.state] ?? ui.pill}>{post.state}</span>
+                        <span className={`${ui.pill} bg-mint text-[0.68rem]`}>Unlimited</span>
+                      </div>
+                      <h3 className="m-0 line-clamp-2 text-[0.94rem] leading-snug font-extrabold text-carbon">
+                        {post.title}
+                      </h3>
+                      <p className="m-0 text-[0.78rem] font-semibold text-muted">
+                        {platformLabel} · {niches[readChoice(niches, post.niche) ?? "other"]} ·{" "}
+                        {languages[readChoice(languages, post.language) ?? "other"]}
+                      </p>
+                      <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-carbon/15 pt-3">
+                        <form action={setState}>
+                          <input type="hidden" name="id" value={post.id} />
+                          <SubmitButton
+                            variant="secondary"
+                            className="min-h-[36px] px-3.5 text-[0.78rem]"
+                            name="state"
+                            value={post.state === "active" ? "paused" : "active"}
+                          >
+                            {post.state === "active" ? "Pause" : post.state === "draft" ? `Publish (${listingPublishFee})` : "Resume"}
+                          </SubmitButton>
+                        </form>
+                        <a
+                          className="inline-flex min-h-[36px] items-center gap-1 rounded-full px-2.5 text-[0.78rem] font-bold text-carbon no-underline hover:bg-sky"
+                          href={post.canonical_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          Open <Icon name="external" size={13} />
+                        </a>
+                        <details className="ml-auto open:mt-1 open:basis-full open:rounded-[14px] open:border open:border-error/40 open:bg-error-wash open:p-2.5">
+                          <summary className="inline-flex min-h-[36px] cursor-pointer list-none items-center rounded-full px-2.5 text-[0.78rem] font-bold text-error hover:bg-error-wash [&::-webkit-details-marker]:hidden">
+                            Remove
+                          </summary>
+                          <form className="mt-2 grid gap-2" action={setState}>
+                            <input type="hidden" name="id" value={post.id} />
+                            <p className="m-0 text-[0.76rem] font-medium text-muted">Permanent removal — cannot be undone.</p>
+                            <SubmitButton
+                              variant="danger"
+                              className="min-h-[34px] px-3 text-[0.76rem]"
+                              name="state"
+                              value="removed"
+                              busy="Removing…"
+                            >
+                              Confirm removal
+                            </SubmitButton>
+                          </form>
+                        </details>
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           )}
       </div>
