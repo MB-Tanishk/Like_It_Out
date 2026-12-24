@@ -387,7 +387,7 @@ export async function dispatchSupabaseSendEmailHook(request: Request) {
 
 const DEFAULT_WELCOME_TEMPLATE_KEY = "likeitout_welcome";
 const DEFAULT_WELCOME_COINS_TEMPLATE_KEY = "likeitout_welcome_coins";
-const DEFAULT_COINS_DELAY_MS = 15_000;
+const DEFAULT_COINS_DELAY_MS = 3_000;
 
 function resolveFirstName(displayName: string | undefined, email: string): string {
   const rawName = trimmedString(displayName) || email.split("@")[0] || "Creator";

@@ -1,9 +1,12 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { languages, niches } from "@/lib/campaigns/listings";
 import { getMember } from "@/lib/identity/member";
 import { readUserMetadataProfile } from "@/lib/identity/profile";
 import { readBalance } from "@/lib/credits/wallet";
+import { sendWelcomeAndCoinsEmails } from "@/lib/integrations/supermailbox-auth-hook";
+import { getAppOrigin } from "@/lib/supabase/config";
 import { signOut } from "@/app/sign-in/actions";
 import { ui } from "@/app/ui";
 import { Icon } from "@/app/ui-icon";
@@ -45,13 +48,32 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   }
 
   const { account, client } = member;
-  const [balance, listings, profile] = await Promise.all([
+  const [balance, listings, profile, authUser] = await Promise.all([
     readBalance(client, account.id),
     client.from("campaigns").select("id", { count: "exact", head: true }).eq("owner_id", account.id).eq("state", "active"),
     client.from("creator_profiles").select("display_name").eq("user_id", account.id).maybeSingle(),
+    client.auth.getUser(),
   ]);
   const staff = account.roles.some((role) => role === "admin" || role === "super_admin" || role === "moderator");
   const metadataProfile = readUserMetadataProfile(account.userMetadata);
+
+  const verifiedUser = authUser.data.user;
+  const appOrigin = getAppOrigin()?.origin;
+  if (verifiedUser?.email && verifiedUser.email_confirmed_at && appOrigin) {
+    const confirmedMs = Date.parse(verifiedUser.email_confirmed_at);
+    const withinFirstDay = Number.isFinite(confirmedMs) && Date.now() - confirmedMs < 24 * 60 * 60_000;
+    if (withinFirstDay) {
+      const displayName = profile.data?.display_name || metadataProfile.displayName || undefined;
+      after(() =>
+        sendWelcomeAndCoinsEmails({
+          userId: verifiedUser.id,
+          email: verifiedUser.email!,
+          displayName,
+          appOrigin,
+        }),
+      );
+    }
+  }
 
   return (
     <section aria-labelledby="dashboard-heading">
