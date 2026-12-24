@@ -6,7 +6,9 @@ import { Icon } from "@/app/ui-icon";
 import { languages, niches, parsePostLink, platforms, readChoice } from "@/lib/campaigns/listings";
 import { listingPublishFee } from "@/lib/credits/listing-fee";
 import { readBalance } from "@/lib/credits/wallet";
+import { fetchInstagramMedia, type InstagramMediaItem } from "@/lib/integrations/instagram-oauth";
 import { requireMember } from "@/lib/identity/require-member";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Listings" };
@@ -54,7 +56,7 @@ async function setState(form: FormData) {
 export default async function ListingsPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
   const { client, memberId } = await requireMember();
   const { status } = await searchParams;
-  const [{ data, error }, balance] = await Promise.all([
+  const [{ data, error }, balance, igConn, profileRes] = await Promise.all([
     client
       .from("campaigns")
       .select("id, title, platform, niche, language, canonical_url, state")
@@ -62,7 +64,37 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
       .neq("state", "removed")
       .order("created_at", { ascending: false }),
     readBalance(client, memberId),
+    client
+      .from("social_connections")
+      .select("provider_user_id, provider_username")
+      .eq("user_id", memberId)
+      .eq("provider", "instagram")
+      .maybeSingle(),
+    client.from("creator_profiles").select("niche, language").eq("user_id", memberId).maybeSingle(),
   ]);
+
+  const defaultNiche = readChoice(niches, profileRes.data?.niche) ?? "other";
+  const defaultLanguage = readChoice(languages, profileRes.data?.language) ?? "en";
+  const existingUrls = new Set((data ?? []).map((p) => p.canonical_url));
+
+  let igMedia: InstagramMediaItem[] = [];
+  let needsReconnect = false;
+  if (igConn.data) {
+    const admin = createSupabaseAdminClient();
+    const tokenRow = admin
+      ? await admin
+          .from("social_connection_tokens")
+          .select("access_token")
+          .eq("user_id", memberId)
+          .eq("provider", "instagram")
+          .maybeSingle()
+      : null;
+    if (tokenRow?.data?.access_token) {
+      igMedia = await fetchInstagramMedia(tokenRow.data.access_token, igConn.data.provider_user_id, 12);
+    } else {
+      needsReconnect = true;
+    }
+  }
 
   return (
     <section>
@@ -187,6 +219,94 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
           )}
         </div>
       </div>
+
+      {igConn.data && (
+        <div className="mt-8">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className={ui.sectionTitle}>
+                Your Instagram posts{igConn.data.provider_username ? ` · @${igConn.data.provider_username}` : ""}
+              </h2>
+              <p className="m-0 mt-0.5 text-[0.88rem] text-muted">
+                Pick any post or Reel below to save as a draft or publish directly to discovery.
+              </p>
+            </div>
+            <a className={ui.btnSecondary} href="/api/integrations/meta/instagram/connect">
+              Refresh connection
+            </a>
+          </div>
+
+          {needsReconnect ? (
+            <div className={`${ui.card} flex flex-wrap items-center justify-between gap-3`}>
+              <p className="m-0 text-[0.92rem] text-muted">
+                Reconnect Instagram once to enable importing your recent posts and Reels here.
+              </p>
+              <a className={ui.btnPrimary} href="/api/integrations/meta/instagram/connect">
+                Reconnect Instagram
+              </a>
+            </div>
+          ) : igMedia.length === 0 ? (
+            <div className={ui.card}>
+              <p className="m-0 text-muted">No public Instagram posts or Reels were returned for this account yet.</p>
+            </div>
+          ) : (
+            <ul className="m-0 grid list-none grid-cols-1 gap-4 p-0 sm:grid-cols-2 lg:grid-cols-3">
+              {igMedia.map((item) => {
+                const parsed = parsePostLink(item.permalink);
+                const alreadyListed = parsed ? existingUrls.has(parsed.canonical_url) : false;
+                const mediaLabel =
+                  item.mediaType === "VIDEO" ? "Reel / Video" : item.mediaType === "CAROUSEL_ALBUM" ? "Carousel" : "Image";
+                return (
+                  <li key={item.id} className={`${ui.card} flex flex-col gap-3 p-4`}>
+                    {item.imageUrl ? (
+                      <a href={item.permalink} target="_blank" rel="noopener noreferrer" className="block overflow-hidden rounded-xl border border-line bg-sky/30">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={item.imageUrl}
+                          alt={item.title}
+                          className="aspect-square w-full object-cover"
+                          loading="lazy"
+                        />
+                      </a>
+                    ) : (
+                      <div className="flex aspect-square w-full items-center justify-center rounded-xl border border-line bg-sky/30 text-sm font-semibold text-muted">
+                        {mediaLabel}
+                      </div>
+                    )}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={ui.pill}>{mediaLabel}</span>
+                      {alreadyListed && <span className={`${ui.pill} bg-mint text-success`}>Listed</span>}
+                    </div>
+                    <p className="m-0 line-clamp-2 text-[0.9rem] font-semibold text-ink">{item.title}</p>
+                    {parsed ? (
+                      alreadyListed ? (
+                        <a className={ui.btnQuiet} href={parsed.canonical_url} target="_blank" rel="noopener noreferrer">
+                          View on Instagram <Icon name="external" size={14} />
+                        </a>
+                      ) : (
+                        <form className="mt-auto flex flex-wrap items-center gap-2 pt-1" action={publish}>
+                          <input type="hidden" name="title" value={item.title} />
+                          <input type="hidden" name="url" value={item.permalink} />
+                          <input type="hidden" name="niche" value={defaultNiche} />
+                          <input type="hidden" name="language" value={defaultLanguage} />
+                          <SubmitButton name="publish" value="active" busy="Publishing…">
+                            Publish ({listingPublishFee} coins)
+                          </SubmitButton>
+                          <SubmitButton variant="secondary" name="publish" value="draft">
+                            Save draft
+                          </SubmitButton>
+                        </form>
+                      )
+                    ) : (
+                      <p className="m-0 text-xs text-muted">Unsupported link format.</p>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      )}
     </section>
   );
 }

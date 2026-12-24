@@ -176,6 +176,36 @@ export type Database = {
           },
         ];
       };
+      social_connection_tokens: {
+        Row: {
+          access_token: string;
+          provider: string;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          access_token: string;
+          provider: string;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          access_token?: string;
+          provider?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "social_connection_tokens_user_id_provider_fkey";
+            columns: ["user_id", "provider"];
+            isOneToOne: true;
+            referencedRelation: "social_connections";
+            referencedColumns: ["user_id", "provider"];
+          },
+        ];
+      };
       social_connections: {
         Row: {
           account_type: string | null;

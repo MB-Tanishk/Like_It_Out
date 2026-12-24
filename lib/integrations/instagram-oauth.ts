@@ -168,3 +168,69 @@ export async function fetchInstagramProfile(
   }
   return null;
 }
+
+export type InstagramMediaItem = {
+  id: string;
+  title: string;
+  caption: string;
+  permalink: string;
+  mediaType: string;
+  imageUrl: string | null;
+  timestamp: string | null;
+};
+
+/**
+ * Loads recent public posts/Reels from the member's linked Instagram account
+ * on the server. Never logs or returns access tokens.
+ */
+export async function fetchInstagramMedia(
+  accessToken: string,
+  igUserId: string,
+  limit = 12,
+): Promise<InstagramMediaItem[]> {
+  try {
+    const url = new URL(`https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(igUserId)}/media`);
+    url.searchParams.set("fields", "id,caption,media_type,media_url,thumbnail_url,permalink,timestamp");
+    url.searchParams.set("limit", String(limit));
+    url.searchParams.set("access_token", accessToken);
+
+    const res = await fetch(url.href, { cache: "no-store" });
+    if (!res.ok) return [];
+
+    const payload = (await res.json()) as {
+      data?: Array<{
+        id?: unknown;
+        caption?: unknown;
+        media_type?: unknown;
+        media_url?: unknown;
+        thumbnail_url?: unknown;
+        permalink?: unknown;
+        timestamp?: unknown;
+      }>;
+    };
+
+    const items: InstagramMediaItem[] = [];
+    for (const raw of payload.data ?? []) {
+      const id = typeof raw.id === "string" ? raw.id.trim() : "";
+      const permalink = typeof raw.permalink === "string" ? raw.permalink.trim() : "";
+      if (!id || !permalink) continue;
+
+      const caption = typeof raw.caption === "string" ? raw.caption.trim() : "";
+      const firstLine = caption.split(/\r?\n/)[0]?.trim() ?? "";
+      const title = (firstLine || "Instagram post").slice(0, 120);
+      const mediaType = typeof raw.media_type === "string" ? raw.media_type : "IMAGE";
+      const imageUrl =
+        typeof raw.thumbnail_url === "string" && raw.thumbnail_url.trim()
+          ? raw.thumbnail_url.trim()
+          : typeof raw.media_url === "string" && raw.media_url.trim()
+            ? raw.media_url.trim()
+            : null;
+      const timestamp = typeof raw.timestamp === "string" ? raw.timestamp : null;
+
+      items.push({ id, title, caption, permalink, mediaType, imageUrl, timestamp });
+    }
+    return items;
+  } catch {
+    return [];
+  }
+}

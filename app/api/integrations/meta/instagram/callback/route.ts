@@ -105,5 +105,16 @@ export async function GET(request: Request) {
     return redirectToProfile(request, "failed");
   }
 
+  // Persist token strictly in the server-only table (cascade-deleted on disconnect/deauth).
+  await admin.from("social_connection_tokens").upsert(
+    {
+      user_id: userData.user.id,
+      provider: "instagram",
+      access_token: exchanged.accessToken,
+      updated_at: nowIso,
+    },
+    { onConflict: "user_id,provider" },
+  );
+
   return redirectToProfile(request, "connected");
 }
