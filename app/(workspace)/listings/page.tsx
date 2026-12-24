@@ -176,11 +176,10 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
           failed: "Could not save the change. Try again.",
           insufficient: `You need ${listingPublishFee} available coins for refundable escrow.`,
           draft: "Draft saved. You can publish it from your listings.",
-          published: `Post published! ${listingPublishFee} coins locked in refundable escrow.`,
-          "topped-up": `Added ${listingPublishFee} coins to this listing's escrow.`,
+          published: "Post published to discovery — unlimited likes enabled (free).",
           "claim-approved": "Claim approved! +2 coins released to the participant.",
-          "claim-flagged": "Claim flagged as fake. 2 coins returned to escrow and strike recorded.",
-          updated: "Listing updated. Unused escrow is refunded when paused or removed.",
+          "claim-flagged": "Claim flagged as fake and strike recorded.",
+          updated: "Listing updated.",
         }}
       />
 
@@ -267,19 +266,13 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
                     <span aria-hidden="true" className="text-field-line">·</span>
                     <span>{languages[readChoice(languages, post.language) ?? "other"]}</span>
                     <span aria-hidden="true" className="text-field-line">·</span>
-                    <span className={`${ui.pill} bg-sunburst tabular-nums`}>Escrow: {post.escrow_balance} coins</span>
+                    <span className={`${ui.pill} bg-mint`}>Unlimited likes</span>
                   </p>
                   <div className="flex flex-wrap items-center gap-2">
-                    <form action={topUpEscrow}>
-                      <input type="hidden" name="id" value={post.id} />
-                      <SubmitButton variant="secondary" busy="Adding…">
-                        +{listingPublishFee} escrow
-                      </SubmitButton>
-                    </form>
                     <form action={setState}>
                       <input type="hidden" name="id" value={post.id} />
                       <SubmitButton variant="secondary" name="state" value={post.state === "active" ? "paused" : "active"}>
-                        {post.state === "active" ? "Pause" : post.state === "draft" ? `Publish (${listingPublishFee} coins)` : "Resume"}
+                        {post.state === "active" ? "Pause" : post.state === "draft" ? "Publish (Free)" : "Resume"}
                       </SubmitButton>
                     </form>
                     <a className={ui.btnQuiet} href={post.canonical_url} target="_blank" rel="noopener noreferrer">
@@ -379,7 +372,7 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
                           <input type="hidden" name="niche" value={defaultNiche} />
                           <input type="hidden" name="language" value={defaultLanguage} />
                           <SubmitButton name="publish" value="active" busy="Publishing…">
-                            Publish ({listingPublishFee} coins)
+                            Publish (Free)
                           </SubmitButton>
                           <SubmitButton variant="secondary" name="publish" value="draft">
                             Save draft

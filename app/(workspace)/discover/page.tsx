@@ -183,7 +183,7 @@ export default async function DiscoveryPage({
           "connect-required": "Connect an Instagram, Facebook, or YouTube account on your Profile first.",
           cooldown: "Your account is on a temporary 48h earning cooldown due to flagged claims.",
           already: "You already claimed the reward for this action.",
-          "owner-insufficient": "This post's escrow budget just finished and has been paused.",
+          "owner-insufficient": "This listing is temporarily unavailable.",
           "self-blocked": "You cannot earn coins on your own post.",
           failed: "Could not record your action. Please try again.",
         }}
@@ -256,8 +256,8 @@ export default async function DiscoveryPage({
 
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className={ui.pill}>{platformLabel}</span>
-                    <span className={`${ui.pill} bg-sunburst text-[0.74rem] tabular-nums`}>
-                      {post.escrow_balance} coins left
+                    <span className={`${ui.pill} bg-mint text-[0.74rem]`}>
+                      +2 coins
                     </span>
                   </div>
 
