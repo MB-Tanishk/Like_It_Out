@@ -69,7 +69,7 @@ export async function GET(request: Request) {
     return redirectToProfile(request, "failed");
   }
 
-  const profile = await fetchInstagramProfile(exchanged.accessToken);
+  const profile = await fetchInstagramProfile(exchanged.accessToken, config);
   if (!profile || !profile.userId) {
     return redirectToProfile(request, "no-instagram-account");
   }

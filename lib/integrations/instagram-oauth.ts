@@ -1,13 +1,14 @@
 import { createHash, randomBytes } from "node:crypto";
 import { getAppOrigin } from "@/lib/supabase/config";
 
-export const INSTAGRAM_OAUTH_SCOPE = "instagram_basic,pages_show_list";
+export const DEFAULT_UNIFIED_LOGIN_CONFIG_ID = "29431017949882719";
 export const INSTAGRAM_STATE_TTL_MS = 10 * 60 * 1000;
 const GRAPH_VERSION = "v22.0";
 
 export type InstagramOAuthConfig = {
   clientId: string;
   clientSecret: string;
+  configId: string;
   redirectUri: string;
 };
 
@@ -22,12 +23,14 @@ export function getInstagramOAuthConfig(requestUrl?: string): InstagramOAuthConf
   const clientSecret = (process.env.META_APP_SECRET ?? process.env.INSTAGRAM_APP_SECRET)?.trim();
   if (!clientId || !clientSecret) return null;
 
+  const configId = process.env.META_UNIFIED_LOGIN_CONFIG_ID?.trim() || DEFAULT_UNIFIED_LOGIN_CONFIG_ID;
   const origin = getAppOrigin()?.origin ?? (requestUrl ? new URL(requestUrl).origin : null);
   if (!origin) return null;
 
   return {
     clientId,
     clientSecret,
+    configId,
     redirectUri: new URL("/api/integrations/meta/instagram/callback", origin).href,
   };
 }
@@ -41,17 +44,18 @@ export function hashOAuthState(state: string) {
 }
 
 export function buildInstagramAuthorizeUrl(config: InstagramOAuthConfig, state: string) {
-  const url = new URL(`https://www.facebook.com/${GRAPH_VERSION}/dialog/oauth`);
+  const url = new URL("https://www.facebook.com/dialog/oauth");
   url.searchParams.set("client_id", config.clientId);
+  url.searchParams.set("config_id", config.configId);
+  url.searchParams.set("override_default_response_type", "true");
   url.searchParams.set("redirect_uri", config.redirectUri);
   url.searchParams.set("response_type", "code");
-  url.searchParams.set("scope", INSTAGRAM_OAUTH_SCOPE);
   url.searchParams.set("state", state);
   return url.href;
 }
 
 /**
- * Exchanges an authorization code for a Meta user access token on the server.
+ * Exchanges an authorization code for a Meta user/system access token on the server.
  * Never logs or returns the token beyond immediate profile lookup.
  */
 export async function exchangeInstagramCode(
@@ -78,33 +82,89 @@ export async function exchangeInstagramCode(
   }
 }
 
+async function fetchInstagramNode(accessToken: string, igId: string): Promise<InstagramProfile | null> {
+  try {
+    const url = new URL(`https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(igId)}`);
+    url.searchParams.set("fields", "id,username");
+    url.searchParams.set("access_token", accessToken);
+    const res = await fetch(url.href, { cache: "no-store" });
+    if (!res.ok) return { userId: igId, username: null, accountType: "INSTAGRAM" };
+
+    const data = (await res.json()) as { id?: unknown; username?: unknown };
+    const userId =
+      typeof data.id === "string" || typeof data.id === "number" ? String(data.id).trim() : igId;
+    const username = typeof data.username === "string" && data.username.trim() ? data.username.trim() : null;
+    return { userId, username, accountType: "INSTAGRAM" };
+  } catch {
+    return { userId: igId, username: null, accountType: "INSTAGRAM" };
+  }
+}
+
 export async function fetchInstagramProfile(
   accessToken: string,
+  config?: InstagramOAuthConfig,
 ): Promise<InstagramProfile | null> {
   try {
+    // 1. Unified Login: resolve directly assigned Instagram accounts (no Facebook Page required).
+    const assignedUrl = new URL(`https://graph.facebook.com/${GRAPH_VERSION}/me/assigned_instagram_accounts`);
+    assignedUrl.searchParams.set("fields", "id,username");
+    assignedUrl.searchParams.set("access_token", accessToken);
+    const assignedRes = await fetch(assignedUrl.href, { cache: "no-store" });
+    if (assignedRes.ok) {
+      const assigned = (await assignedRes.json()) as { data?: Array<{ id?: unknown; username?: unknown }> };
+      const first = assigned.data?.find((item) => item.id);
+      if (first?.id) {
+        return {
+          userId: String(first.id).trim(),
+          username: typeof first.username === "string" && first.username.trim() ? first.username.trim() : null,
+          accountType: "INSTAGRAM",
+        };
+      }
+    }
+
+    // 2. Fallback: resolve Instagram Business/Creator account linked via Facebook Page.
     const accountsUrl = new URL(`https://graph.facebook.com/${GRAPH_VERSION}/me/accounts`);
     accountsUrl.searchParams.set("fields", "id,name,instagram_business_account{id,username}");
     accountsUrl.searchParams.set("access_token", accessToken);
-
     const accountsRes = await fetch(accountsUrl.href, { cache: "no-store" });
-    if (!accountsRes.ok) return null;
+    if (accountsRes.ok) {
+      const payload = (await accountsRes.json()) as {
+        data?: Array<{
+          instagram_business_account?: { id?: unknown; username?: unknown };
+        }>;
+      };
+      const linked = payload.data?.find(
+        (page) => page.instagram_business_account && page.instagram_business_account.id,
+      )?.instagram_business_account;
+      if (linked?.id) {
+        return {
+          userId: String(linked.id).trim(),
+          username: typeof linked.username === "string" && linked.username.trim() ? linked.username.trim() : null,
+          accountType: "BUSINESS",
+        };
+      }
+    }
 
-    const payload = (await accountsRes.json()) as {
-      data?: Array<{
-        instagram_business_account?: { id?: unknown; username?: unknown };
-      }>;
-    };
-    const linked = payload.data?.find(
-      (page) => page.instagram_business_account && page.instagram_business_account.id,
-    )?.instagram_business_account;
-    if (!linked?.id) return null;
-
-    return {
-      userId: String(linked.id).trim(),
-      username: typeof linked.username === "string" && linked.username.trim() ? linked.username.trim() : null,
-      accountType: "BUSINESS",
-    };
+    // 3. Fallback: inspect granular_scopes from debug_token for Unified Login target Instagram IDs.
+    if (config) {
+      const debugUrl = new URL(`https://graph.facebook.com/${GRAPH_VERSION}/debug_token`);
+      debugUrl.searchParams.set("input_token", accessToken);
+      debugUrl.searchParams.set("access_token", `${config.clientId}|${config.clientSecret}`);
+      const debugRes = await fetch(debugUrl.href, { cache: "no-store" });
+      if (debugRes.ok) {
+        const debug = (await debugRes.json()) as {
+          data?: { granular_scopes?: Array<{ scope?: string; target_ids?: string[] }> };
+        };
+        const targetId = debug.data?.granular_scopes?.find(
+          (s) => s.scope?.startsWith("instagram_") && Array.isArray(s.target_ids) && s.target_ids.length > 0,
+        )?.target_ids?.[0];
+        if (targetId) {
+          return fetchInstagramNode(accessToken, String(targetId).trim());
+        }
+      }
+    }
   } catch {
-    return null;
+    // Fall through to null — never save a Facebook user profile as Instagram.
   }
+  return null;
 }
