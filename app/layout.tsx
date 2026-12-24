@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className="flex min-h-dvh flex-col bg-page" suppressHydrationWarning>
+      <body className="flex min-h-dvh flex-col" suppressHydrationWarning>
         <a
           className="fixed top-4 left-4 z-30 -translate-y-44 rounded-lg border border-line bg-paper px-4 py-2 text-sm font-semibold text-ink shadow-sm focus:translate-y-0"
           href="#main-content"

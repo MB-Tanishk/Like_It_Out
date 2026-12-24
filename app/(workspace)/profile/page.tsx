@@ -55,7 +55,7 @@ export default async function ProfilePage({
       .eq("provider", "instagram")
       .maybeSingle(),
   ]);
-  const metadataProfile = readUserMetadataProfile(userMetadata);
+  const metadataProfile = readUserMetadataProfile(authUser.data.user?.user_metadata);
 
   return (
     <section>
