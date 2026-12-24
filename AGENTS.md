@@ -7,7 +7,7 @@ Phase Zero covers product and engineering documentation. Start application devel
 ## Implementation principles
 
 - Keep one account for creator and reviewer workflows. Enforce permissions and object ownership on the server.
-- Follow the point schedule in the credit economy spec. Settle only eligible actions under an approved verification rule. Never request social credentials or automate external engagement.
+- Follow the point schedule in the credit economy spec. Settle only eligible actions under an approved verification rule (including user-triggered official Meta `instagram_manage_engagement` API likes approved by owner on 24 December 2026). Never request social credentials or run unsolicited background automation.
 - Apply wallet mutations in database transactions with immutable ledger entries, scoped idempotency and balance checks. Use compensating entries for corrections.
 - Use module boundaries for identity, discovery, campaigns, credits and moderation. Validate inputs at the boundary and keep UI logic independent of authorization and accounting rules.
 - Audit sensitive administrative actions and redact secrets and personal data from telemetry.
