@@ -90,7 +90,9 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
           .maybeSingle()
       : null;
     if (tokenRow?.data?.access_token) {
-      igMedia = await fetchInstagramMedia(tokenRow.data.access_token, igConn.data.provider_user_id, 12);
+      const media = await fetchInstagramMedia(tokenRow.data.access_token, igConn.data.provider_user_id, 12);
+      igMedia = media.items;
+      needsReconnect = media.tokenExpired;
     } else {
       needsReconnect = true;
     }
@@ -228,12 +230,14 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
                 Your Instagram posts{igConn.data.provider_username ? ` · @${igConn.data.provider_username}` : ""}
               </h2>
               <p className="m-0 mt-0.5 text-[0.88rem] text-muted">
-                Pick any post or Reel below to save as a draft or publish directly to discovery.
+                Latest posts load automatically every time you open this page — no need to reconnect.
               </p>
             </div>
-            <a className={ui.btnSecondary} href="/api/integrations/meta/instagram/connect">
-              Refresh connection
-            </a>
+            {!needsReconnect && (
+              <a className={ui.btnSecondary} href="/listings">
+                Refresh posts
+              </a>
+            )}
           </div>
 
           {needsReconnect ? (

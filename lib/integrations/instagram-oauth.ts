@@ -179,15 +179,20 @@ export type InstagramMediaItem = {
   timestamp: string | null;
 };
 
+export type InstagramMediaResult = {
+  items: InstagramMediaItem[];
+  tokenExpired: boolean;
+};
+
 /**
  * Loads recent public posts/Reels from the member's linked Instagram account
- * on the server. Never logs or returns access tokens.
+ * on the server (always fresh, no-store). Never logs or returns access tokens.
  */
 export async function fetchInstagramMedia(
   accessToken: string,
   igUserId: string,
   limit = 12,
-): Promise<InstagramMediaItem[]> {
+): Promise<InstagramMediaResult> {
   try {
     const url = new URL(`https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(igUserId)}/media`);
     url.searchParams.set("fields", "id,caption,media_type,media_url,thumbnail_url,permalink,timestamp");
@@ -195,7 +200,11 @@ export async function fetchInstagramMedia(
     url.searchParams.set("access_token", accessToken);
 
     const res = await fetch(url.href, { cache: "no-store" });
-    if (!res.ok) return [];
+    if (!res.ok) {
+      const errBody = (await res.json().catch(() => null)) as { error?: { code?: number } } | null;
+      const tokenExpired = res.status === 401 || errBody?.error?.code === 190;
+      return { items: [], tokenExpired };
+    }
 
     const payload = (await res.json()) as {
       data?: Array<{
@@ -229,8 +238,8 @@ export async function fetchInstagramMedia(
 
       items.push({ id, title, caption, permalink, mediaType, imageUrl, timestamp });
     }
-    return items;
+    return { items, tokenExpired: false };
   } catch {
-    return [];
+    return { items: [], tokenExpired: false };
   }
 }
