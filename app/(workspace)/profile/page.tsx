@@ -3,6 +3,7 @@ import { ChoiceField, StatusMessage } from "@/app/fields";
 import { PasswordInput } from "@/app/password-input";
 import { updatePassword } from "@/app/sign-in/actions";
 import { SubmitButton } from "@/app/submit-button";
+import { PlatformIcon } from "@/app/platform-icon";
 import { ui } from "@/app/ui";
 import { languages, niches } from "@/lib/campaigns/listings";
 import { normalizePhoneNumber, profileValues, readUserMetadataProfile, saveCreatorProfile } from "@/lib/identity/profile";
@@ -55,7 +56,7 @@ export default async function ProfilePage({
       .eq("provider", "instagram")
       .maybeSingle(),
   ]);
-  const metadataProfile = readUserMetadataProfile(authUser.data.user?.user_metadata);
+  const metadataProfile = readUserMetadataProfile(userMetadata);
 
   return (
     <section>
@@ -153,14 +154,17 @@ export default async function ProfilePage({
         </div>
         {igConnection.data ? (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-sky/40 px-4 py-3">
-            <div>
-              <p className="m-0 text-sm font-semibold">
-                Instagram{igConnection.data.provider_username ? ` · @${igConnection.data.provider_username}` : ""}
-              </p>
-              <p className="m-0 mt-0.5 text-xs text-muted">
-                {igConnection.data.account_type ? `${igConnection.data.account_type} account` : "Connected"} · ID{" "}
-                {igConnection.data.provider_user_id}
-              </p>
+            <div className="flex items-center gap-3">
+              <PlatformIcon platform="instagram" size={24} />
+              <div>
+                <p className="m-0 text-sm font-semibold">
+                  Instagram{igConnection.data.provider_username ? ` · @${igConnection.data.provider_username}` : ""}
+                </p>
+                <p className="m-0 mt-0.5 text-xs text-muted">
+                  {igConnection.data.account_type ? `${igConnection.data.account_type} account` : "Connected"} · ID{" "}
+                  {igConnection.data.provider_user_id}
+                </p>
+              </div>
             </div>
             <form action="/api/integrations/meta/instagram/disconnect" method="post">
               <SubmitButton variant="secondary" busy="Disconnecting…">
@@ -170,9 +174,12 @@ export default async function ProfilePage({
           </div>
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-sky/40 px-4 py-3">
-            <div>
-              <p className="m-0 text-sm font-semibold">Instagram</p>
-              <p className="m-0 mt-0.5 text-xs text-muted">Not connected</p>
+            <div className="flex items-center gap-3">
+              <PlatformIcon platform="instagram" size={24} />
+              <div>
+                <p className="m-0 text-sm font-semibold">Instagram</p>
+                <p className="m-0 mt-0.5 text-xs text-muted">Not connected</p>
+              </div>
             </div>
             <a className={ui.btnSecondary} href="/api/integrations/meta/instagram/connect">
               Connect Instagram

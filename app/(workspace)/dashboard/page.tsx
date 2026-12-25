@@ -10,6 +10,7 @@ import { getAppOrigin } from "@/lib/supabase/config";
 import { signOut } from "@/app/sign-in/actions";
 import { ui } from "@/app/ui";
 import { Icon } from "@/app/ui-icon";
+import { PlatformIcon } from "@/app/platform-icon";
 import { SubmitButton } from "@/app/submit-button";
 import { OnboardingCard } from "./onboarding-card";
 
@@ -147,7 +148,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
 
         <Link href="/profile" className={`${ui.card} flex flex-col justify-between gap-3 no-underline transition-colors hover:border-field-line`}>
           <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted">
-            <Icon name="profile" size={15} /> Connected Instagram
+            <PlatformIcon platform="instagram" size={14} /> Connected Instagram
           </span>
           <strong className="truncate text-[1.25rem] leading-tight font-bold text-ink">
             {igConn.data?.provider_username ? `@${igConn.data.provider_username}` : "Not connected"}
