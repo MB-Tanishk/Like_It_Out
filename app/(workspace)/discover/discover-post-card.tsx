@@ -170,7 +170,7 @@ export function DiscoverPostCard({
         }
         window.dispatchEvent(
           new CustomEvent<NoticePayload>(DISCOVER_NOTICE_EVENT, {
-            detail: { ok: true, message: result.coinsAwarded ? `Comment posted on YouTube! +${result.coinsAwarded} coins added.` : "Comment posted on YouTube!" },
+            detail: { ok: true, message: result.coinsAwarded ? `Comment posted on YouTube! +${result.coinsAwarded} coins added.` : "Comment posted on YouTube!", 
           }),
         );
       } else if (action === "subscribe") {
@@ -195,7 +195,7 @@ export function DiscoverPostCard({
                   ? `Subscribed on YouTube! +${result.coinsAwarded} coins added.`
                   : result.alreadySubscribed
                     ? "Already subscribed to this channel."
-                    : "Subscribed on YouTube!",
+                    : "Subscribed on YouTube!", 
             },
           }),
         );
@@ -625,8 +625,68 @@ export function DiscoverPostCard({
         </div>
       ) : null}
 
+      {/* YouTube extra actions: Comment toggle + Subscribe */}
+      {isYouTube && showYtRow && (
+        <div className="grid gap-2">
+          <div className="flex items-center gap-1.5">
+            {showSubscribe && (
+              <button
+                type="button"
+                disabled={!hasOAuth || ytSubscribed || pendingAction === "subscribe"}
+                onClick={() => void submitYouTubeAction("subscribe")}
+                className={`inline-flex h-8 flex-1 cursor-pointer items-center justify-center rounded-lg px-2.5 text-[0.74rem] font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+                  ytSubscribed
+                    ? "border border-line bg-page text-success"
+                    : "bg-[#FF0000] text-white hover:bg-[#d90000]"
+                }`}
+              >
+                {ytSubscribed ? "Subscribed" : pendingAction === "subscribe" ? "Subscribing…" : "Subscribe"}
+              </button>
+            )}
+            {showComment && (
+              <button
+                type="button"
+                disabled={!hasOAuth}
+                onClick={() => setYtCommentOpen((prev) => !prev)}
+                className="inline-flex h-8 cursor-pointer items-center justify-center rounded-lg border border-line bg-paper px-2.5 text-[0.74rem] font-semibold text-ink transition-colors hover:bg-page disabled:opacity-60"
+              >
+                Comment
+              </button>
+            )}
+          </div>
+          {showComment && ytCommentOpen && (
+            <form
+              className="grid gap-1.5"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void submitYouTubeAction("comment");
+              }}
+            >
+              <input
+                className={`${ui.input} min-h-[34px] text-xs`}
+                value={feedbackText}
+                onChange={(e) => setFeedbackText(e.target.value)}
+                placeholder="Write a comment (10+ chars)…"
+                minLength={10}
+                maxLength={500}
+                required
+                disabled={pendingAction === "comment" || pendingAction === "feedback"}
+              />
+              <button
+                type="submit"
+                disabled={pendingAction === "comment" || feedbackText.trim().length < 10}
+                className={`${ui.btnPrimary} h-8 w-full justify-center text-xs`}
+              >
+                {pendingAction === "comment" ? "Posting…" : "Post comment (+2)"}
+              </button>
+            </form>
+          )}
+        </div>
+      )}
+
       {/* Caption */}
       <p className="m-0 line-clamp-2 text-[0.8rem] leading-snug text-ink/90">
+        <span className="mr-1 font-semibold text-ink">{creatorHandle}</span>
         {post.title}
       </p>
 
