@@ -28,8 +28,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
               <Image
                 src="/likeitout-logo.png"
                 alt="Like It Out"
-                width={112}
-                height={34}
+                width={120}
+                height={30}
                 priority
                 className="h-7 w-auto object-contain"
               />
@@ -46,8 +46,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
               <Image
                 src="/likeitout-logo.png"
                 alt="Like It Out"
-                width={88}
-                height={26}
+                width={96}
+                height={24}
                 className="h-5 w-auto object-contain opacity-85"
               />
             </Link>

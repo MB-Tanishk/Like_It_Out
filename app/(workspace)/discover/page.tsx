@@ -1,118 +1,21 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { StatusMessage } from "@/app/fields";
-import { SubmitButton } from "@/app/submit-button";
 import { ui } from "@/app/ui";
 import { Icon } from "@/app/ui-icon";
-import { FilterSelect } from "./filter-select";
-import { LikeButton } from "./like-button";
-import { PlatformIcon } from "@/app/platform-icon";
 import { isFeedbackOnlyPlatform, languages, niches, platforms, readChoice } from "@/lib/campaigns/listings";
 import { discoveryFilters, readDiscovery } from "@/lib/campaigns/discovery";
 import { readBalance } from "@/lib/credits/wallet";
-import { publishInstagramLike } from "@/lib/integrations/instagram-oauth";
 import { requireMember } from "@/lib/identity/require-member";
-import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { DiscoverCoinPill, DiscoverNoticeBanner } from "./engage-actions";
+import { DiscoverPostCard } from "./discover-post-card";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Discover" };
-
-function actionLabel(base: string, status: string | null, count: number) {
-  if (status === "pending") return `Pending (${count})`;
-  if (status === "approved" || status === "auto_settled") return `${base}d (${count})`;
-  if (status === "flagged") return `Flagged (${count})`;
-  return `${base} +2 (${count})`;
-}
-
-async function engage(form: FormData) {
-  "use server";
-  const { client, memberId } = await requireMember();
-  const campaignId = String(form.get("campaign_id") ?? "").trim();
-  const actionKind = String(form.get("action_kind") ?? "").trim();
-  const feedbackText = String(form.get("feedback_text") ?? "").trim();
-  const platform = String(form.get("platform") ?? "").trim();
-  const mediaId = String(form.get("provider_media_id") ?? "").trim();
-
-  if (
-    !campaignId ||
-    (actionKind !== "eligible_like" && actionKind !== "eligible_share" && actionKind !== "in_app_feedback")
-  ) {
-    redirect("/discover?status=failed");
-  }
-
-  // Real user-triggered Instagram API Like (instant +2 coins ONLY after Meta confirms success).
-  if (actionKind === "eligible_like" && platform === "instagram" && mediaId && /^[0-9]{1,40}$/.test(mediaId)) {
-    const admin = createSupabaseAdminClient();
-    if (!admin) redirect("/discover?status=ig-unconfigured");
-
-    const [{ data: igConn }, { data: igToken }] = await Promise.all([
-      admin
-        .from("social_connections")
-        .select("provider_user_id")
-        .eq("user_id", memberId)
-        .eq("provider", "instagram")
-        .maybeSingle(),
-      admin
-        .from("social_connection_tokens")
-        .select("access_token")
-        .eq("user_id", memberId)
-        .eq("provider", "instagram")
-        .maybeSingle(),
-    ]);
-
-    if (!igConn?.provider_user_id) {
-      redirect("/discover?status=connect-required");
-    }
-    if (!igToken?.access_token) {
-      redirect("/discover?status=ig-reconnect");
-    }
-
-    const likeResult = await publishInstagramLike(igToken.access_token, igConn.provider_user_id, mediaId);
-    if (!likeResult.ok) {
-      if (likeResult.tokenExpired) redirect("/discover?status=ig-reconnect");
-      if (likeResult.missingPermission) redirect("/discover?status=ig-permission");
-      redirect("/discover?status=ig-like-failed");
-    }
-
-    const { data: settled, error: settleError } = await admin.rpc("settle_verified_like", {
-      p_campaign_id: campaignId,
-      p_participant_id: memberId,
-    });
-    if (settleError) {
-      if (settleError.code === "PT409") redirect("/discover?status=owner-insufficient");
-      if (settleError.code === "23514") redirect("/discover?status=self-blocked");
-      redirect("/discover?status=failed");
-    }
-    const settledStatus = (settled as { status?: string } | null)?.status;
-    redirect(settledStatus === "already_recorded" ? "/discover?status=already" : "/discover?status=liked-verified");
-  }
-
-  const { data, error } = await client.rpc("record_campaign_engagement", {
-    p_campaign_id: campaignId,
-    p_action_kind: actionKind,
-    p_feedback_text: actionKind === "in_app_feedback" ? feedbackText : undefined,
-  });
-
-  if (error) {
-    if (error.code === "PT403") redirect("/discover?status=connect-required");
-    if (error.code === "PT429") redirect("/discover?status=cooldown");
-    if (error.code === "PT409") redirect("/discover?status=owner-insufficient");
-    if (error.code === "22023") redirect("/discover?status=feedback-short");
-    if (error.code === "23514") redirect("/discover?status=self-blocked");
-    redirect("/discover?status=failed");
-  }
-
-  const status = (data as { status?: string } | null)?.status;
-  if (status === "already_recorded") redirect("/discover?status=already");
-  if (status === "rewarded") redirect("/discover?status=feedback-rewarded");
-  redirect(actionKind === "eligible_share" ? "/discover?status=shared-pending" : "/discover?status=liked-pending");
-}
 
 export default async function DiscoveryPage({
   searchParams,
 }: {
   searchParams: Promise<{
-    feed?: string;
     platform?: string;
     niche?: string;
     language?: string;
@@ -122,7 +25,6 @@ export default async function DiscoveryPage({
 }) {
   const { client, memberId } = await requireMember();
   const rawParams = await searchParams;
-  const feed: "explore" | "following" = rawParams.feed === "following" ? "following" : "explore";
   const filters = discoveryFilters(rawParams);
   const { platform, niche, language, cursor } = filters;
   const [{ posts, error, next, hasOAuth, connectedPlatforms }, balance] = await Promise.all([
@@ -139,19 +41,13 @@ export default async function DiscoveryPage({
   if (platform) filtersQuery.set("platform", platform);
   if (niche) filtersQuery.set("niche", niche);
   if (language) filtersQuery.set("language", language);
-  const exploreHref = filtersQuery.toString() ? `/discover?${filtersQuery.toString()}` : "/discover";
-  const followingQuery = new URLSearchParams(filtersQuery);
-  followingQuery.set("feed", "following");
-  const followingHref = `/discover?${followingQuery.toString()}`;
   const nextQuery = new URLSearchParams(filtersQuery);
-  if (feed === "following") nextQuery.set("feed", "following");
   if (next) nextQuery.set("before", next);
   const hasFilters = Boolean(platform || niche || language);
-  const visiblePosts = feed === "following" ? [] : posts;
 
   return (
     <section>
-      <div className={`${ui.pageHeading} mb-3 pb-3`}>
+      <div className={ui.pageHeading}>
         <div>
           <h1 className={ui.pageTitle}>Discover posts</h1>
           <p className={ui.pageSubtitle}>
@@ -159,11 +55,7 @@ export default async function DiscoveryPage({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
-          {balance.data && (
-            <Link href="/wallet" className={`${ui.pill} no-underline py-1.5 px-3 text-[0.86rem] tabular-nums`}>
-              {balance.data.available} coins
-            </Link>
-          )}
+          {balance.data && <DiscoverCoinPill initialBalance={balance.data.available} />}
           <Link className={ui.btnPrimary} href="/listings#new-listing">
             <Icon name="add" size={18} /> Add a post
           </Link>
@@ -184,96 +76,114 @@ export default async function DiscoveryPage({
         </div>
       )}
 
-      {rawParams.status && rawParams.status !== "liked-verified" && (
-        <div className="[&>p]:mb-3 [&>p]:py-2">
-          <StatusMessage
-            status={rawParams.status}
-            messages={{
-              "liked-pending": "Like claim submitted! +2 coins held in 24h pending escrow until owner confirms or auto-settles.",
-              "ig-permission": "Instagram denied the like request: enable instagram_manage_engagement permission in your Meta app and reconnect.",
-              "ig-reconnect": "Your Instagram session expired. Reconnect Instagram on your Profile and try again.",
-              "ig-unconfigured": "Instagram API liking is not configured on this environment yet.",
-              "ig-like-failed": "Instagram could not publish the like right now. Please try again.",
-              "shared-pending": "Share claim submitted! +2 coins held in 24h pending escrow until owner confirms or auto-settles.",
-              "feedback-rewarded": "Feedback posted! +2 coins added to your wallet.",
-              "feedback-short": "Write at least 10 characters of genuine feedback.",
-              "connect-required": "Connect an Instagram, Facebook, or YouTube account on your Profile first.",
-              cooldown: "Your account is on a temporary 48h earning cooldown due to flagged claims.",
-              already: "You already claimed the reward for this action.",
-              "owner-insufficient": "This listing is temporarily unavailable.",
-              "self-blocked": "You cannot earn coins on your own post.",
-              failed: "Could not record your action. Please try again.",
-            }}
-          />
-        </div>
-      )}
+      <DiscoverNoticeBanner />
 
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <nav
-          aria-label="Discovery feed"
-          className="inline-flex items-center gap-1 rounded-full border border-line bg-paper p-1 shadow-xs"
-        >
-          <Link
-            href={exploreHref}
-            aria-current={feed === "explore" ? "page" : undefined}
-            className={`inline-flex min-h-[34px] items-center rounded-full px-4 py-1 text-sm font-bold no-underline transition-colors ${
-              feed === "explore" ? "bg-ink text-paper" : "text-muted hover:text-ink"
-            }`}
-          >
-            Explore
-          </Link>
-          <Link
-            href={followingHref}
-            aria-current={feed === "following" ? "page" : undefined}
-            className={`inline-flex min-h-[34px] items-center rounded-full px-4 py-1 text-sm font-bold no-underline transition-colors ${
-              feed === "following" ? "bg-ink text-paper" : "text-muted hover:text-ink"
-            }`}
-          >
-            Following
-          </Link>
-        </nav>
-      </div>
+      <StatusMessage
+        status={rawParams.status}
+        messages={{
+          "liked-verified": "Liked on Instagram! +2 coins added to your wallet instantly.",
+          "liked-pending": "Like claim submitted! +2 coins held in 24h pending escrow until owner confirms or auto-settles.",
+          "ig-permission": "Instagram denied the like request: enable instagram_manage_engagement permission in your Meta app and reconnect.",
+          "ig-reconnect": "Your Instagram session expired. Reconnect Instagram on your Profile and try again.",
+          "ig-unconfigured": "Instagram API liking is not configured on this environment yet.",
+          "ig-like-failed": "Instagram could not publish the like right now. Please try again.",
+          "shared-pending": "Share claim submitted! +2 coins held in 24h pending escrow until owner confirms or auto-settles.",
+          "feedback-rewarded": "Feedback posted! +2 coins added to your wallet.",
+          "feedback-short": "Write at least 10 characters of genuine feedback.",
+          "connect-required": "Connect an Instagram, Facebook, or YouTube account on your Profile first.",
+          cooldown: "Your account is on a temporary 48h earning cooldown due to flagged claims.",
+          already: "You already claimed the reward for this action.",
+          "owner-insufficient": "This listing is temporarily unavailable.",
+          "self-blocked": "You cannot earn coins on your own post.",
+          failed: "Could not record your action. Please try again.",
+        }}
+      />
 
       <form
         action="/discover"
-        className="mb-4 flex flex-wrap items-end gap-3 rounded-2xl border border-line bg-paper p-3 shadow-xs"
+        className="mb-4 flex flex-wrap items-end gap-2.5 rounded-xl border border-line bg-paper p-3 shadow-xs"
       >
-        {feed === "following" && <input type="hidden" name="feed" value="following" />}
-        <FilterSelect
-          name="platform"
-          label="Platform"
-          defaultValue={platform ?? ""}
-          disabled={connectedPlatforms.length === 0}
-          options={[
-            {
-              value: "",
-              label: connectedPlatforms.length ? "All connected" : "No connected platform",
-            },
-            ...Object.entries(connectedPlatformChoices).map(([value, label]) => ({
-              value,
-              label,
-              icon: <PlatformIcon platform={value} size={16} />,
-            })),
-          ]}
-        />
-        <FilterSelect
-          name="niche"
-          label="Niche"
-          defaultValue={niche ?? ""}
-          options={[
-            { value: "", label: "All niches" },
-            ...Object.entries(niches).map(([value, label]) => ({ value, label })),
-          ]}
-        />
-        <FilterSelect
-          name="language"
-          label="Language"
-          defaultValue={language ?? ""}
-          options={[
-            { value: "", label: "All languages" },
-            ...Object.entries(languages).map(([value, label]) => ({ value, label })),
-          ]}
-        />
+        <div className="min-w-[160px] flex-1">
+          <label htmlFor="filter-platform" className="mb-1.5 block text-xs font-semibold text-muted">
+            Platform
+          </label>
+          <div className="relative">
+            <select
+              id="filter-platform"
+              name="platform"
+              defaultValue={platform ?? ""}
+              disabled={connectedPlatforms.length === 0}
+              className="h-[40px] w-full appearance-none rounded-lg border border-field-line bg-paper pl-3.5 pr-9 text-sm font-medium text-ink transition-colors hover:border-ink/40 focus:border-accent focus:outline-2 focus:outline-offset-0 focus:outline-accent/20 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <option value="">{connectedPlatforms.length ? "All connected" : "No connected platform"}</option>
+              {Object.entries(connectedPlatformChoices).map(([value, label]) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
+            </select>
+            <svg
+              aria-hidden="true"
+              className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted"
+              viewBox="0 0 20 20"
+              fill="none"
+            >
+              <path d="M5.5 7.75L10 12.25L14.5 7.75" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </div>
+        </div>
+
+        <div className="min-w-[160px] flex-1">
+          <label htmlFor="filter-niche" className="mb-1.5 block text-xs font-semibold text-muted">
+            Niche
+          </label>
+          <div className="relative">
+            <select
+              id="filter-niche"
+              name="niche"
+              defaultValue={niche ?? ""}
+              className="h-[40px] w-full appearance-none rounded-lg border border-field-line bg-paper pl-3.5 pr-9 text-sm font-medium text-ink transition-colors hover:border-ink/40 focus:border-accent focus:outline-2 focus:outline-offset-0 focus:outline-accent/20"
+            >
+              <option value="">All niches</option>
+              {Object.entries(niches).map(([value, label]) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
+            </select>
+            <svg
+              aria-hidden="true"
+              className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted"
+              viewBox="0 0 20 20"
+              fill="none"
+            >
+              <path d="M5.5 7.75L10 12.25L14.5 7.75" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </div>
+        </div>
+
+        <div className="min-w-[160px] flex-1">
+          <label htmlFor="filter-language" className="mb-1.5 block text-xs font-semibold text-muted">
+            Language
+          </label>
+          <div className="relative">
+            <select
+              id="filter-language"
+              name="language"
+              defaultValue={language ?? ""}
+              className="h-[40px] w-full appearance-none rounded-lg border border-field-line bg-paper pl-3.5 pr-9 text-sm font-medium text-ink transition-colors hover:border-ink/40 focus:border-accent focus:outline-2 focus:outline-offset-0 focus:outline-accent/20"
+            >
+              <option value="">All languages</option>
+              {Object.entries(languages).map(([value, label]) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
+            </select>
+            <svg
+              aria-hidden="true"
+              className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted"
+              viewBox="0 0 20 20"
+              fill="none"
+            >
+              <path d="M5.5 7.75L10 12.25L14.5 7.75" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </div>
+        </div>
 
         <div className="flex items-center gap-2">
           <button className={`${ui.btnPrimary} h-[40px] px-5`}>Apply</button>
@@ -287,17 +197,7 @@ export default async function DiscoveryPage({
         </p>
       ) : (
         <>
-          {feed === "following" ? (
-            <div className={`${ui.card} my-4`}>
-              <h2 className="mb-1 text-xl">No posts from followed creators yet</h2>
-              <p className="mb-4 text-muted">
-                Follow creators to see their latest posts here. Start exploring posts from the community in Explore.
-              </p>
-              <Link className={ui.btnSecondary} href={exploreHref}>
-                Explore posts
-              </Link>
-            </div>
-          ) : !visiblePosts.length && (
+          {!posts.length && (
             <div className={`${ui.card} my-4`}>
               <h2 className="mb-1 text-xl">{hasFilters ? "No matching posts" : "No posts to discover yet"}</h2>
               <p className="mb-4 text-muted">
@@ -315,127 +215,41 @@ export default async function DiscoveryPage({
             </div>
           )}
 
-          <ul className="m-0 grid list-none grid-cols-1 gap-5 p-0 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {visiblePosts.map((post) => {
+          <ul className="m-0 grid list-none grid-cols-1 gap-3.5 p-0 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+            {posts.map((post) => {
               const platformLabel = platforms[readChoice(platforms, post.platform) ?? "youtube"];
+              const nicheLabel = niches[readChoice(niches, post.niche) ?? "other"];
+              const languageLabel = languages[readChoice(languages, post.language) ?? "other"];
               const feedbackOnly = isFeedbackOnlyPlatform(post.platform);
               return (
-                <li key={post.id} className={`${ui.card} flex flex-col gap-3 p-4`}>
-                  <a
-                    href={post.canonical_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="group relative block overflow-hidden rounded-xl border border-line bg-sky/40"
-                  >
-                    {post.preview_url ? (
-                      /* eslint-disable-next-line @next/next/no-img-element */
-                      <img
-                        src={post.preview_url}
-                        alt={post.title}
-                        className="aspect-[4/3] w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
-                        loading="lazy"
-                      />
-                    ) : (
-                      <div className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-2 px-4 text-center">
-                        <PlatformIcon platform={post.platform} size={28} />
-                        <span className={ui.pill}>{platformLabel}</span>
-                        <span className="text-xs font-medium text-muted">Click to open original post</span>
-                      </div>
-                    )}
-                  </a>
-
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className={ui.pill}>
-                      <PlatformIcon platform={post.platform} size={13} />
-                      {platformLabel}
-                    </span>
-                    <span className={`${ui.pill} bg-mint text-success`}>
-                      +2 coins
-                    </span>
-                  </div>
-
-                  <div>
-                    <h3 className="m-0 line-clamp-2 text-[1rem] leading-snug">{post.title}</h3>
-                    <p className="m-0 mt-1 text-xs font-medium text-muted">
-                      {niches[readChoice(niches, post.niche) ?? "other"]} ·{" "}
-                      {languages[readChoice(languages, post.language) ?? "other"]}
-                      {post.creator_name ? ` · By ${post.creator_name}` : ""}
-                    </p>
-                  </div>
-
-                  <div className="mt-auto grid gap-2 pt-1">
-                    {feedbackOnly ? (
-                      post.my_feedback_status ? (
-                        <div className="rounded-xl bg-mint px-3 py-2 text-xs font-semibold text-success">
-                          Feedback rewarded (+2 coins) · {post.feedbacks} total
-                        </div>
-                      ) : (
-                        <form className="grid gap-2" action={engage}>
-                          <input type="hidden" name="campaign_id" value={post.id} />
-                          <input type="hidden" name="action_kind" value="in_app_feedback" />
-                          <input
-                            className={`${ui.input} min-h-[36px] text-xs`}
-                            name="feedback_text"
-                            placeholder="Write genuine feedback (10+ chars)…"
-                            minLength={10}
-                            maxLength={500}
-                            required
-                            disabled={!hasOAuth}
-                          />
-                          <SubmitButton busy="Submitting…" disabled={!hasOAuth}>
-                            Post feedback +2 ({post.feedbacks})
-                          </SubmitButton>
-                        </form>
-                      )
-                    ) : (
-                      <div className="grid grid-cols-2 gap-2">
-                        <form action={engage}>
-                          <input type="hidden" name="campaign_id" value={post.id} />
-                          <input type="hidden" name="action_kind" value="eligible_like" />
-                          <input type="hidden" name="platform" value={post.platform} />
-                          <input type="hidden" name="provider_media_id" value={post.provider_media_id ?? ""} />
-                          <LikeButton
-                            label={actionLabel("Like", post.my_like_status, post.likes)}
-                            count={post.likes}
-                            liked={Boolean(post.my_like_status)}
-                            disabled={!hasOAuth || Boolean(post.my_like_status)}
-                          />
-                        </form>
-                        <form action={engage}>
-                          <input type="hidden" name="campaign_id" value={post.id} />
-                          <input type="hidden" name="action_kind" value="eligible_share" />
-                          <SubmitButton
-                            variant="secondary"
-                            busy="Saving…"
-                            disabled={!hasOAuth || Boolean(post.my_share_status)}
-                          >
-                            {actionLabel("Share", post.my_share_status, post.shares)}
-                          </SubmitButton>
-                        </form>
-                      </div>
-                    )}
-
-                    <div className="flex items-center justify-between gap-2 pt-0.5">
-                      <a
-                        className="inline-flex items-center gap-1 text-[0.83rem] font-bold text-accent no-underline hover:underline"
-                        href={post.canonical_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        Open original <Icon name="external" size={14} />
-                      </a>
-                      <Link className={`${ui.subtleLink} min-h-[32px] text-[0.8rem]`} href={`/report?listing=${post.id}`}>
-                        <Icon name="flag" size={13} />
-                        <span>Report</span>
-                      </Link>
-                    </div>
-                  </div>
-                </li>
+                <DiscoverPostCard
+                  key={post.id}
+                  hasOAuth={hasOAuth}
+                  post={{
+                    id: post.id,
+                    title: post.title,
+                    canonical_url: post.canonical_url,
+                    platform: post.platform,
+                    platformLabel,
+                    nicheLabel,
+                    languageLabel,
+                    creator_name: post.creator_name,
+                    preview_url: post.preview_url,
+                    provider_media_id: post.provider_media_id ?? null,
+                    feedbackOnly,
+                    likes: post.likes,
+                    shares: post.shares,
+                    feedbacks: post.feedbacks,
+                    my_like_status: post.my_like_status,
+                    my_share_status: post.my_share_status,
+                    my_feedback_status: post.my_feedback_status,
+                  }}
+                />
               );
             })}
           </ul>
 
-          {feed === "explore" && (cursor || next) && (
+          {(cursor || next) && (
             <nav className={ui.navBack} aria-label="Discovery pages">
               {cursor && <Link className={ui.textLink} href={`/discover?${filtersQuery}`}>Back to first page</Link>}
               {next && <Link className={ui.textLink} href={`/discover?${nextQuery}`}>Next page</Link>}
