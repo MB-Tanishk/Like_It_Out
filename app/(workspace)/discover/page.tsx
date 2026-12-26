@@ -2,12 +2,40 @@ import Link from "next/link";
 import { StatusMessage } from "@/app/fields";
 import { ui } from "@/app/ui";
 import { Icon } from "@/app/ui-icon";
+import { PlatformIcon } from "@/app/platform-icon";
 import { isFeedbackOnlyPlatform, languages, niches, platforms, readChoice } from "@/lib/campaigns/listings";
 import { discoveryFilters, readDiscovery } from "@/lib/campaigns/discovery";
 import { readBalance } from "@/lib/credits/wallet";
 import { requireMember } from "@/lib/identity/require-member";
 import { DiscoverCoinPill, DiscoverNoticeBanner } from "./engage-actions";
 import { DiscoverPostCard } from "./discover-post-card";
+import { DiscoverServiceBar } from "./discover-service-bar";
+
+const ALLOWED_SERVICES = new Set([
+  "like",
+  "share",
+  "comment",
+  "follow",
+  "subscribe",
+  "view",
+  "save",
+  "repost",
+  "story",
+  "combo",
+]);
+
+function postMatchesServices(platform: string, selectedServices: string[]): boolean {
+  if (selectedServices.length === 0) return true;
+  const feedbackOnly = isFeedbackOnlyPlatform(platform);
+  return selectedServices.some((service) => {
+    if (service === "comment") return true;
+    if (service === "like" || service === "share" || service === "combo") {
+      return !feedbackOnly;
+    }
+    // Follow / Subscribe / View / Save / Repost / Story orders require per-order service metadata.
+    return false;
+  });
+}
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Discover" };
@@ -17,6 +45,7 @@ export default async function DiscoveryPage({
 }: {
   searchParams: Promise<{
     platform?: string;
+    service?: string;
     niche?: string;
     language?: string;
     before?: string;
@@ -25,25 +54,45 @@ export default async function DiscoveryPage({
 }) {
   const { client, memberId } = await requireMember();
   const rawParams = await searchParams;
+  const activeServices = (rawParams.service ?? "")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter((s) => ALLOWED_SERVICES.has(s));
   const filters = discoveryFilters(rawParams);
   const { platform, niche, language, cursor } = filters;
-  const [{ posts, error, next, hasOAuth, connectedPlatforms }, balance] = await Promise.all([
+  const [{ posts: allPosts, error, next, hasOAuth, connectedPlatforms }, balance] = await Promise.all([
     readDiscovery(client, memberId, filters),
     readBalance(client, memberId),
   ]);
-  const connectedPlatformChoices = Object.fromEntries(
-    connectedPlatforms
-      .filter((key): key is keyof typeof platforms => Object.hasOwn(platforms, key))
-      .map((key) => [key, platforms[key]]),
-  ) as Partial<typeof platforms>;
+  const posts = allPosts.filter((post) => postMatchesServices(post.platform, activeServices));
+
+  const activePlatformTab: "all" | "instagram" | "youtube" | "facebook" =
+    platform === "instagram" || platform === "youtube" || platform === "facebook"
+      ? platform
+      : "all";
+  const isSelectedPlatformDisconnected =
+    activePlatformTab !== "all" && !connectedPlatforms.includes(activePlatformTab);
+  const selectedPlatformLabel =
+    activePlatformTab === "instagram"
+      ? "Instagram"
+      : activePlatformTab === "youtube"
+        ? "YouTube"
+        : "Facebook";
+  const selectedPlatformConnectHref =
+    activePlatformTab === "instagram"
+      ? "/api/integrations/meta/instagram/connect"
+      : activePlatformTab === "youtube"
+        ? "/api/integrations/google/youtube/connect"
+        : "/profile";
 
   const filtersQuery = new URLSearchParams();
   if (platform) filtersQuery.set("platform", platform);
+  if (activeServices.length > 0) filtersQuery.set("service", activeServices.join(","));
   if (niche) filtersQuery.set("niche", niche);
   if (language) filtersQuery.set("language", language);
   const nextQuery = new URLSearchParams(filtersQuery);
   if (next) nextQuery.set("before", next);
-  const hasFilters = Boolean(platform || niche || language);
+  const hasFilters = Boolean(platform || niche || language || activeServices.length > 0);
 
   return (
     <section>
@@ -99,99 +148,41 @@ export default async function DiscoveryPage({
         }}
       />
 
-      <form
-        action="/discover"
-        className="mb-4 flex flex-wrap items-end gap-2.5 rounded-xl border border-line bg-paper p-3 shadow-xs"
+      <DiscoverServiceBar
+        activePlatform={activePlatformTab}
+        activeServices={activeServices}
+        niche={niche}
+        language={language}
       >
-        <div className="min-w-[160px] flex-1">
-          <label htmlFor="filter-platform" className="mb-1.5 block text-xs font-semibold text-muted">
-            Platform
-          </label>
-          <div className="relative">
-            <select
-              id="filter-platform"
-              name="platform"
-              defaultValue={platform ?? ""}
-              disabled={connectedPlatforms.length === 0}
-              className="h-[40px] w-full appearance-none rounded-lg border border-field-line bg-paper pl-3.5 pr-9 text-sm font-medium text-ink transition-colors hover:border-ink/40 focus:border-accent focus:outline-2 focus:outline-offset-0 focus:outline-accent/20 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              <option value="">{connectedPlatforms.length ? "All connected" : "No connected platform"}</option>
-              {Object.entries(connectedPlatformChoices).map(([value, label]) => (
-                <option key={value} value={value}>{label}</option>
-              ))}
-            </select>
-            <svg
-              aria-hidden="true"
-              className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted"
-              viewBox="0 0 20 20"
-              fill="none"
-            >
-              <path d="M5.5 7.75L10 12.25L14.5 7.75" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
+
+      {isSelectedPlatformDisconnected ? (
+        <div className={`${ui.card} my-4 flex flex-wrap items-center justify-between gap-4`}>
+          <div className="flex items-center gap-3">
+            <div className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-line bg-page">
+              <PlatformIcon platform={activePlatformTab} size={22} />
+            </div>
+            <div>
+              <h2 className="m-0 text-base font-bold text-ink">
+                Please connect your {selectedPlatformLabel} account
+              </h2>
+              <p className="m-0 mt-0.5 text-sm text-muted">
+                {activePlatformTab === "facebook"
+                  ? "Facebook account linking is coming soon. Connect Instagram or YouTube from your Profile to see orders."
+                  : `Connect your ${selectedPlatformLabel} account to view and complete ${selectedPlatformLabel} orders.`}
+              </p>
+            </div>
           </div>
+          {activePlatformTab === "facebook" ? (
+            <Link className={ui.btnSecondary} href="/profile">
+              Go to Profile
+            </Link>
+          ) : (
+            <a className={ui.btnPrimary} href={selectedPlatformConnectHref}>
+              Connect {selectedPlatformLabel}
+            </a>
+          )}
         </div>
-
-        <div className="min-w-[160px] flex-1">
-          <label htmlFor="filter-niche" className="mb-1.5 block text-xs font-semibold text-muted">
-            Niche
-          </label>
-          <div className="relative">
-            <select
-              id="filter-niche"
-              name="niche"
-              defaultValue={niche ?? ""}
-              className="h-[40px] w-full appearance-none rounded-lg border border-field-line bg-paper pl-3.5 pr-9 text-sm font-medium text-ink transition-colors hover:border-ink/40 focus:border-accent focus:outline-2 focus:outline-offset-0 focus:outline-accent/20"
-            >
-              <option value="">All niches</option>
-              {Object.entries(niches).map(([value, label]) => (
-                <option key={value} value={value}>{label}</option>
-              ))}
-            </select>
-            <svg
-              aria-hidden="true"
-              className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted"
-              viewBox="0 0 20 20"
-              fill="none"
-            >
-              <path d="M5.5 7.75L10 12.25L14.5 7.75" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </div>
-        </div>
-
-        <div className="min-w-[160px] flex-1">
-          <label htmlFor="filter-language" className="mb-1.5 block text-xs font-semibold text-muted">
-            Language
-          </label>
-          <div className="relative">
-            <select
-              id="filter-language"
-              name="language"
-              defaultValue={language ?? ""}
-              className="h-[40px] w-full appearance-none rounded-lg border border-field-line bg-paper pl-3.5 pr-9 text-sm font-medium text-ink transition-colors hover:border-ink/40 focus:border-accent focus:outline-2 focus:outline-offset-0 focus:outline-accent/20"
-            >
-              <option value="">All languages</option>
-              {Object.entries(languages).map(([value, label]) => (
-                <option key={value} value={value}>{label}</option>
-              ))}
-            </select>
-            <svg
-              aria-hidden="true"
-              className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted"
-              viewBox="0 0 20 20"
-              fill="none"
-            >
-              <path d="M5.5 7.75L10 12.25L14.5 7.75" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button className={`${ui.btnPrimary} h-[40px] px-5`}>Apply</button>
-          {hasFilters && <Link className={`${ui.btnSecondary} h-[40px] px-4`} href="/discover">Clear</Link>}
-        </div>
-      </form>
-
-      {error ? (
+      ) : error ? (
         <p className="mb-4 rounded-xl bg-error-wash px-4 py-3 text-[0.92rem] font-semibold text-error" role="alert">
           Could not load posts. Refresh to try again.
         </p>
@@ -257,6 +248,7 @@ export default async function DiscoveryPage({
           )}
         </>
       )}
+      </DiscoverServiceBar>
     </section>
   );
 }

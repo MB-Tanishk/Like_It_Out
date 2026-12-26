@@ -52,6 +52,23 @@ function initialsOf(name: string) {
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
 }
 
+function extractYouTubeVideoId(canonicalUrl: string, fallbackId?: string | null): string | null {
+  if (fallbackId && /^[A-Za-z0-9_-]{11}$/.test(fallbackId)) return fallbackId;
+  try {
+    const parsed = new URL(canonicalUrl);
+    if (parsed.hostname.includes("youtu.be")) {
+      const id = parsed.pathname.replace(/^\//, "").slice(0, 11);
+      return /^[A-Za-z0-9_-]{11}$/.test(id) ? id : null;
+    }
+    const v = parsed.searchParams.get("v");
+    if (v && /^[A-Za-z0-9_-]{11}$/.test(v)) return v;
+    const shorts = /^\/shorts\/([A-Za-z0-9_-]{11})/.exec(parsed.pathname)?.[1];
+    return shorts ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export function DiscoverPostCard({
   post,
   hasOAuth,
@@ -66,18 +83,105 @@ export function DiscoverPostCard({
   const [shareStatus, setShareStatus] = useState(post.my_share_status);
   const [feedbackStatus, setFeedbackStatus] = useState(post.my_feedback_status);
   const [feedbackText, setFeedbackText] = useState("");
-  const [pendingAction, setPendingAction] = useState<"like" | "share" | "feedback" | null>(null);
+  const [pendingAction, setPendingAction] = useState<"like" | "share" | "feedback" | "subscribe" | "comment" | null>(null);
   const [coinBurst, setCoinBurst] = useState<{ kind: "like" | "share"; id: number; label: string } | null>(null);
   const [bigHeartId, setBigHeartId] = useState<number | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [ytPlayerOpen, setYtPlayerOpen] = useState(false);
+  const [ytCommentOpen, setYtCommentOpen] = useState(false);
+  const [ytSubscribed, setYtSubscribed] = useState(false);
+
+  const isYouTube = post.platform === "youtube";
+  const youtubeVideoId = isYouTube ? extractYouTubeVideoId(post.canonical_url, post.provider_media_id) : null;
 
   const creatorDisplay = post.creator_name || "Creator";
   const creatorHandle = creatorDisplay.toLowerCase().replace(/[^a-z0-9._]/g, "") || "creator";
+
+  async function submitYouTubeAction(action: "like" | "comment" | "subscribe") {
+    if (!hasOAuth || pendingAction) return;
+    setPendingAction(action);
+    try {
+      const response = await fetch("/api/integrations/google/youtube/engage", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          campaignId: post.id,
+          action,
+          commentText: action === "comment" ? feedbackText : undefined,
+        }),
+      });
+      const result = (await response.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+        coinsAwarded?: number;
+        subscribed?: boolean;
+        alreadySubscribed?: boolean;
+      };
+      if (!response.ok || !result.ok) {
+        window.dispatchEvent(
+          new CustomEvent<NoticePayload>(DISCOVER_NOTICE_EVENT, {
+            detail: { ok: false, message: result.error ?? "YouTube action failed. Please try again." },
+          }),
+        );
+        return;
+      }
+
+      if (action === "like") {
+        setLikeStatus("approved");
+        setLikes((n) => n + 1);
+        if (result.coinsAwarded && result.coinsAwarded > 0) {
+          window.dispatchEvent(new CustomEvent<number>(WALLET_DELTA_EVENT, { detail: result.coinsAwarded }));
+          setCoinBurst({ kind: "like", id: Date.now(), label: `+${result.coinsAwarded}` });
+          setTimeout(() => setCoinBurst(null), 950);
+        }
+        window.dispatchEvent(
+          new CustomEvent<NoticePayload>(DISCOVER_NOTICE_EVENT, {
+            detail: { ok: true, message: result.coinsAwarded ? "Liked on YouTube! +2 coins added." : "Liked on YouTube!" },
+          }),
+        );
+      } else if (action === "comment") {
+        setFeedbackStatus("approved");
+        setFeedbacks((n) => n + 1);
+        setFeedbackText("");
+        setYtCommentOpen(false);
+        if (result.coinsAwarded && result.coinsAwarded > 0) {
+          window.dispatchEvent(new CustomEvent<number>(WALLET_DELTA_EVENT, { detail: result.coinsAwarded }));
+        }
+        window.dispatchEvent(
+          new CustomEvent<NoticePayload>(DISCOVER_NOTICE_EVENT, {
+            detail: { ok: true, message: result.coinsAwarded ? "Comment posted on YouTube! +2 coins added." : "Comment posted on YouTube!" },
+          }),
+        );
+      } else if (action === "subscribe") {
+        setYtSubscribed(true);
+        window.dispatchEvent(
+          new CustomEvent<NoticePayload>(DISCOVER_NOTICE_EVENT, {
+            detail: {
+              ok: true,
+              message: result.alreadySubscribed ? "Already subscribed to this channel." : "Subscribed on YouTube!",
+            },
+          }),
+        );
+      }
+    } catch {
+      window.dispatchEvent(
+        new CustomEvent<NoticePayload>(DISCOVER_NOTICE_EVENT, {
+          detail: { ok: false, message: "Network error. Please try again." },
+        }),
+      );
+    } finally {
+      setPendingAction(null);
+    }
+  }
 
   async function submitAction(
     kind: "like" | "share" | "feedback",
     actionKind: "eligible_like" | "eligible_share" | "in_app_feedback",
   ) {
+    if (isYouTube && (kind === "like" || kind === "feedback")) {
+      await submitYouTubeAction(kind === "like" ? "like" : "comment");
+      return;
+    }
     if (!hasOAuth || pendingAction) return;
     setPendingAction(kind);
 
@@ -240,20 +344,43 @@ export function DiscoverPostCard({
         </div>
       </div>
 
-      {/* Media container with double-tap to like */}
+      {/* Media container with YouTube Embed Player OR double-tap to like */}
       <div
-        onDoubleClick={handleDoubleTap}
+        onDoubleClick={ytPlayerOpen ? undefined : handleDoubleTap}
         className="group relative select-none overflow-hidden rounded-lg border border-line/70 bg-sky/50"
       >
-        {post.preview_url ? (
-          /* eslint-disable-next-line @next/next/no-img-element */
-          <img
-            src={post.preview_url}
-            alt={post.title}
-            className="aspect-square w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
-            loading="lazy"
-            draggable={false}
+        {isYouTube && youtubeVideoId && ytPlayerOpen ? (
+          <iframe
+            src={`https://www.youtube.com/embed/${encodeURIComponent(youtubeVideoId)}?autoplay=1&rel=0`}
+            title={post.title}
+            className="aspect-video w-full border-0 bg-black"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            allowFullScreen
           />
+        ) : post.preview_url ? (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={post.preview_url}
+              alt={post.title}
+              onClick={isYouTube && youtubeVideoId ? () => setYtPlayerOpen(true) : undefined}
+              className={`${isYouTube ? "aspect-video cursor-pointer" : "aspect-square"} w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]`}
+              loading="lazy"
+              draggable={false}
+            />
+            {isYouTube && youtubeVideoId && (
+              <button
+                type="button"
+                onClick={() => setYtPlayerOpen(true)}
+                aria-label={`Play ${post.title}`}
+                className="absolute top-1/2 left-1/2 grid size-12 -translate-x-1/2 -translate-y-1/2 cursor-pointer place-items-center rounded-full bg-[#FF0000] text-white shadow-lg transition-transform hover:scale-105"
+              >
+                <svg aria-hidden="true" viewBox="0 0 24 24" className="ml-0.5 size-5 fill-current">
+                  <path d="m6 4 14 8-14 8V4Z" />
+                </svg>
+              </button>
+            )}
+          </>
         ) : (
           <a
             href={post.canonical_url}
@@ -267,7 +394,7 @@ export function DiscoverPostCard({
           </a>
         )}
 
-        {!post.feedbackOnly && hasOAuth && !likeStatus && (
+        {!isYouTube && !post.feedbackOnly && hasOAuth && !likeStatus && (
           <span className="pointer-events-none absolute bottom-1.5 left-1.5 rounded-full bg-black/60 px-2 py-0.5 text-[0.62rem] font-medium text-white backdrop-blur-xs">
             Double-tap to like
           </span>
@@ -442,6 +569,61 @@ export function DiscoverPostCard({
               <Icon name="flag" size={13} />
             </Link>
           </div>
+        </div>
+      )}
+
+      {/* YouTube extra actions: Comment toggle + Subscribe */}
+      {isYouTube && (
+        <div className="grid gap-2">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={!hasOAuth || ytSubscribed || pendingAction === "subscribe"}
+              onClick={() => void submitYouTubeAction("subscribe")}
+              className={`inline-flex h-8 flex-1 cursor-pointer items-center justify-center rounded-lg px-2.5 text-[0.74rem] font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+                ytSubscribed
+                  ? "border border-line bg-page text-success"
+                  : "bg-[#FF0000] text-white hover:bg-[#d90000]"
+              }`}
+            >
+              {ytSubscribed ? "Subscribed" : pendingAction === "subscribe" ? "Subscribing…" : "Subscribe"}
+            </button>
+            <button
+              type="button"
+              disabled={!hasOAuth}
+              onClick={() => setYtCommentOpen((prev) => !prev)}
+              className="inline-flex h-8 cursor-pointer items-center justify-center rounded-lg border border-line bg-paper px-2.5 text-[0.74rem] font-semibold text-ink transition-colors hover:bg-page disabled:opacity-60"
+            >
+              Comment
+            </button>
+          </div>
+          {ytCommentOpen && (
+            <form
+              className="grid gap-1.5"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void submitYouTubeAction("comment");
+              }}
+            >
+              <input
+                className={`${ui.input} min-h-[34px] text-xs`}
+                value={feedbackText}
+                onChange={(e) => setFeedbackText(e.target.value)}
+                placeholder="Write a comment (10+ chars)…"
+                minLength={10}
+                maxLength={500}
+                required
+                disabled={pendingAction === "comment" || pendingAction === "feedback"}
+              />
+              <button
+                type="submit"
+                disabled={pendingAction === "comment" || feedbackText.trim().length < 10}
+                className={`${ui.btnPrimary} h-8 w-full justify-center text-xs`}
+              >
+                {pendingAction === "comment" ? "Posting…" : "Post comment (+2)"}
+              </button>
+            </form>
+          )}
         </div>
       )}
 

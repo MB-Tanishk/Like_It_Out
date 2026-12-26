@@ -9,6 +9,7 @@ import { sendWelcomeAndCoinsEmails } from "@/lib/integrations/supermailbox-auth-
 import { getAppOrigin } from "@/lib/supabase/config";
 import { signOut } from "@/app/sign-in/actions";
 import { ui } from "@/app/ui";
+import { CoinIcon } from "@/app/coin-icon";
 import { Icon } from "@/app/ui-icon";
 import { PlatformIcon } from "@/app/platform-icon";
 import { SubmitButton } from "@/app/submit-button";
@@ -124,9 +125,10 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted">
             <Icon name="wallet" size={15} /> Available balance
           </span>
-          <strong className="text-[2rem] leading-none font-bold tracking-tight tabular-nums text-ink">
+          <strong className="inline-flex items-center gap-2 text-[2rem] leading-none font-bold tracking-tight tabular-nums text-ink">
+            <CoinIcon size={24} />
             {balance.data ? balance.data.available : "—"}
-            <span className="ml-1.5 text-sm font-medium text-muted">coins</span>
+            <span className="text-sm font-medium text-muted">coins</span>
           </strong>
           <span className="inline-flex items-center gap-1 text-xs font-semibold text-accent">
             View ledger <Icon name="arrow" size={13} />
