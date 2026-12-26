@@ -1,0 +1,233 @@
+/*
+ * From Uiverse.io by waleedlh10 - https://uiverse.io/waleedlh10/modern-moth-61
+ * MIT License, Copyright (c) catraco, catraco (Catraco), waleedlh10
+ */
+
+.conLike {
+  --lio-heart-red: rgb(255, 50, 50);
+  position: relative;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+}
+
+.like {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  z-index: 20;
+  cursor: pointer;
+  margin: 0;
+}
+
+.like:disabled {
+  cursor: not-allowed;
+}
+
+.checkmark {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.outline,
+.filled {
+  fill: var(--lio-heart-red);
+  position: absolute;
+  width: 19px;
+  height: 19px;
+}
+
+.filled {
+  animation: kfrFilled 0.5s;
+  display: none;
+}
+
+.celebrate {
+  position: absolute;
+  pointer-events: none;
+  animation: kfrCelebrate 0.5s;
+  animation-fill-mode: forwards;
+  display: none;
+}
+
+.poly {
+  stroke: var(--lio-heart-red);
+  fill: var(--lio-heart-red);
+}
+
+.like:checked ~ .checkmark .filled {
+  display: block;
+}
+
+.like:checked ~ .checkmark .celebrate {
+  display: block;
+}
+
+.conShare {
+  --lio-share-color: #4f46e5;
+  position: relative;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+}
+
+.conShare .outline,
+.conShare .filled {
+  fill: var(--lio-share-color);
+  stroke: var(--lio-share-color);
+  position: absolute;
+  width: 17px;
+  height: 17px;
+}
+
+.conShare .poly {
+  stroke: var(--lio-share-color);
+  fill: var(--lio-share-color);
+}
+
+.pending {
+  opacity: 0.55;
+  animation: heartPulse 0.8s ease-in-out infinite alternate;
+}
+
+.coinFloat {
+  position: absolute;
+  left: 50%;
+  top: -4px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  z-index: 30;
+  white-space: nowrap;
+  border-radius: 9999px;
+  background: #047857;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 4px 7px;
+  box-shadow: 0 4px 12px rgba(4, 120, 87, 0.28);
+  animation: coinFloatUp 0.95s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.pillBump {
+  position: relative;
+  border-color: rgba(4, 120, 87, 0.35);
+  background: #ecfdf5;
+  color: #047857;
+  animation: pillPop 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pillFloat {
+  position: absolute;
+  right: 8px;
+  top: -6px;
+  pointer-events: none;
+  font-size: 11px;
+  font-weight: 800;
+  color: #047857;
+  animation: coinFloatUp 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes coinFloatUp {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 6px) scale(0.75);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-50%, -6px) scale(1.08);
+  }
+  70% {
+    opacity: 1;
+    transform: translate(-50%, -22px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -34px) scale(0.95);
+  }
+}
+
+@keyframes pillPop {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.1);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.doubleTapHeart {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 76px;
+  height: 76px;
+  fill: #ffffff;
+  filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.35));
+  pointer-events: none;
+  animation: doubleTapBurst 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes doubleTapBurst {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.35);
+  }
+  25% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.15);
+  }
+  55% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(0.95);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.3);
+  }
+}
+
+@keyframes kfrFilled {
+  0% {
+    opacity: 0;
+    transform: scale(0);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scale(1.2);
+  }
+}
+
+@keyframes kfrCelebrate {
+  0% {
+    transform: scale(0);
+  }
+
+  50% {
+    opacity: 0.8;
+  }
+
+  100% {
+    transform: scale(1.2);
+    opacity: 0;
+    display: none;
+  }
+}
+
+@keyframes heartPulse {
+  from {
+    transform: scale(0.92);
+  }
+  to {
+    transform: scale(1.06);
+  }
+}
