@@ -170,7 +170,7 @@ export function DiscoverPostCard({
         }
         window.dispatchEvent(
           new CustomEvent<NoticePayload>(DISCOVER_NOTICE_EVENT, {
-            detail: { ok: true, message: result.coinsAwarded ? `Comment posted on YouTube! +${result.coinsAwarded} coins added.` : "Comment posted on YouTube!", 
+            detail: { ok: true, message: result.coinsAwarded ? `Comment posted on YouTube! +${result.coinsAwarded} coins added.` : "Comment posted on YouTube!" },
           }),
         );
       } else if (action === "subscribe") {
