@@ -168,9 +168,46 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: msg }, { status: subResult.tokenExpired ? 401 : 400 });
   }
 
+  const { error: settleErr, data: settleData } = await admin.rpc("settle_verified_subscribe", {
+    p_campaign_id: campaign.id,
+    p_participant_id: userId,
+  });
+
+  if (settleErr) {
+    console.error("[youtube/engage] settle_verified_subscribe failed:", {
+      code: settleErr.code,
+      message: settleErr.message,
+    });
+    const friendlyError =
+      settleErr.code === "42883" || settleErr.code === "PGRST202"
+        ? "Subscribe reward is not enabled on the database yet. Please run 20261226000200_subscribe_coin_reward.sql in Supabase SQL Editor."
+        : settleErr.code === "23514"
+          ? `Could not credit coins (${settleErr.code}): ${settleErr.message}`
+          : `Subscribed on YouTube, but could not credit coins (${settleErr.code ?? "error"}): ${settleErr.message}`;
+    return NextResponse.json(
+      {
+        ok: false,
+        subscribed: true,
+        alreadySubscribed: Boolean(!subResult.ok && subResult.alreadyDone),
+        error: friendlyError,
+      },
+      { status: settleErr.code === "23514" ? 400 : 500 },
+    );
+  }
+
+  let coinsAwarded = 0;
+  let alreadyRecorded = false;
+  if (settleData && typeof settleData === "object") {
+    const rawCoins = (settleData as { coins?: unknown }).coins;
+    const rawStatus = (settleData as { status?: unknown }).status;
+    if (typeof rawCoins === "number" && rawCoins > 0) coinsAwarded = rawCoins;
+    if (rawStatus === "already_recorded") alreadyRecorded = true;
+  }
+
   return NextResponse.json({
     ok: true,
     subscribed: true,
-    alreadySubscribed: Boolean(!subResult.ok && subResult.alreadyDone),
+    alreadySubscribed: Boolean(!subResult.ok && subResult.alreadyDone) || alreadyRecorded,
+    coinsAwarded,
   });
 }

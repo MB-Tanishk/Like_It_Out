@@ -24,16 +24,15 @@ const ALLOWED_SERVICES = new Set([
   "combo",
 ]);
 
-function postMatchesServices(platform: string, selectedServices: string[]): boolean {
+function postMatchesServices(requestedServices: string[] | null | undefined, selectedServices: string[]): boolean {
   if (selectedServices.length === 0) return true;
-  const feedbackOnly = isFeedbackOnlyPlatform(platform);
+  const orderServices = (requestedServices ?? []).map((s) => s.trim().toLowerCase()).filter(Boolean);
+  // Only show posts that actually have an order placed for the selected service(s).
+  if (orderServices.length === 0) return false;
+
   return selectedServices.some((service) => {
-    if (service === "comment") return true;
-    if (service === "like" || service === "share" || service === "combo") {
-      return !feedbackOnly;
-    }
-    // Follow / Subscribe / View / Save / Repost / Story orders require per-order service metadata.
-    return false;
+    if (service === "combo") return orderServices.length > 1;
+    return orderServices.includes(service);
   });
 }
 
@@ -64,7 +63,7 @@ export default async function DiscoveryPage({
     readDiscovery(client, memberId, filters),
     readBalance(client, memberId),
   ]);
-  const posts = allPosts.filter((post) => postMatchesServices(post.platform, activeServices));
+  const posts = allPosts.filter((post) => postMatchesServices(post.requested_services, activeServices));
 
   const activePlatformTab: "all" | "instagram" | "youtube" | "facebook" =
     platform === "instagram" || platform === "youtube" || platform === "facebook"
@@ -189,20 +188,29 @@ export default async function DiscoveryPage({
       ) : (
         <>
           {!posts.length && (
-            <div className={`${ui.card} my-4`}>
-              <h2 className="mb-1 text-xl">{hasFilters ? "No matching posts" : "No posts to discover yet"}</h2>
-              <p className="mb-4 text-muted">
+            <div className="flex flex-col items-center justify-center px-4 py-16 text-center">
+              <div className="mb-3.5 flex size-12 items-center justify-center rounded-2xl border border-line bg-paper text-muted shadow-xs">
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="size-5"
+                >
+                  <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+                  <path d="m3.3 7 8.7 5 8.7-5" />
+                  <path d="M12 22V12" />
+                </svg>
+              </div>
+              <h2 className="m-0 text-base font-bold text-ink">No orders available</h2>
+              <p className="m-0 mt-1 max-w-sm text-sm text-muted">
                 {hasFilters
-                  ? "Try clearing or changing your platform, niche or language filters."
-                  : "Published posts from other creators will appear here. Your own posts appear under Listings."}
+                  ? "No active orders match this filter right now. Try another service or check back soon."
+                  : "New orders from creators will appear here soon."}
               </p>
-              {hasFilters ? (
-                <Link className={ui.btnSecondary} href="/discover">Clear filters</Link>
-              ) : (
-                <Link className={ui.btnSecondary} href="/listings#new-listing">
-                  <Icon name="add" size={17} /> Share your first post
-                </Link>
-              )}
             </div>
           )}
 
@@ -225,6 +233,7 @@ export default async function DiscoveryPage({
                     nicheLabel,
                     languageLabel,
                     creator_name: post.creator_name,
+                    creator_avatar_url: post.creator_avatar_url ?? null,
                     preview_url: post.preview_url,
                     provider_media_id: post.provider_media_id ?? null,
                     feedbackOnly,
@@ -234,6 +243,8 @@ export default async function DiscoveryPage({
                     my_like_status: post.my_like_status,
                     my_share_status: post.my_share_status,
                     my_feedback_status: post.my_feedback_status,
+                    my_subscribe_status: post.my_subscribe_status ?? null,
+                    requested_services: post.requested_services ?? [],
                   }}
                 />
               );

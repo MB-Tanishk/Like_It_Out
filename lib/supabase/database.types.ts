@@ -68,10 +68,12 @@ export type Database = {
           id: string;
           language: string;
           niche: string;
+          order_quantity: number;
           owner_id: string;
           platform: string;
           preview_url: string | null;
           provider_media_id: string | null;
+          requested_services: string[];
           state: string;
           title: string;
         };
@@ -83,10 +85,12 @@ export type Database = {
           id?: string;
           language: string;
           niche: string;
+          order_quantity?: number;
           owner_id?: string;
           platform: string;
           preview_url?: string | null;
           provider_media_id?: string | null;
+          requested_services?: string[];
           state?: string;
           title: string;
         };
@@ -97,10 +101,12 @@ export type Database = {
           id?: string;
           language?: string;
           niche?: string;
+          order_quantity?: number;
           owner_id?: string;
           platform?: string;
           preview_url?: string | null;
           provider_media_id?: string | null;
+          requested_services?: string[];
           state?: string;
           title?: string;
         };
@@ -537,6 +543,10 @@ export type Database = {
         Returns: number;
       };
       settle_verified_like: {
+        Args: { p_campaign_id: string; p_participant_id: string };
+        Returns: Json;
+      };
+      settle_verified_subscribe: {
         Args: { p_campaign_id: string; p_participant_id: string };
         Returns: Json;
       };

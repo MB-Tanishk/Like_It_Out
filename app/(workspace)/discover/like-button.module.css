@@ -231,3 +231,72 @@
     transform: scale(1.06);
   }
 }
+
+.actionWrap {
+  position: relative;
+  display: flex;
+  flex: 1;
+}
+
+.btnCelebrate {
+  animation: btnSpringPop 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.burstRing {
+  position: absolute;
+  inset: -2px;
+  border-radius: 13px;
+  border: 2px solid #10b981;
+  pointer-events: none;
+  animation: ringExpand 0.7s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.bellRing {
+  animation: bellShake 0.65s ease-in-out;
+  transform-origin: top center;
+}
+
+@keyframes btnSpringPop {
+  0% {
+    transform: scale(1);
+  }
+  30% {
+    transform: scale(0.94);
+  }
+  65% {
+    transform: scale(1.05);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes ringExpand {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.96);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.12, 1.32);
+  }
+}
+
+@keyframes bellShake {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  20% {
+    transform: rotate(16deg);
+  }
+  40% {
+    transform: rotate(-14deg);
+  }
+  60% {
+    transform: rotate(10deg);
+  }
+  80% {
+    transform: rotate(-6deg);
+  }
+}

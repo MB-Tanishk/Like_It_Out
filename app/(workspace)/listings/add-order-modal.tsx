@@ -168,7 +168,7 @@ export function AddOrderModal({
   const selectedServices = services.filter((s) => selectedIds.includes(s.id));
   const perActionTotal = selectedServices.reduce((sum, s) => sum + s.coins, 0);
   const estimatedOrderCoins = perActionTotal * quantity;
-  const cannotAffordPublish = availableCoins < publishFee;
+  const cannotAffordPublish = selectedIds.length > 0 && availableCoins < estimatedOrderCoins;
 
   return (
     <>
