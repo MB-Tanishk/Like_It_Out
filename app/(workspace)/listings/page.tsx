@@ -9,6 +9,7 @@ import { CoinIcon } from "@/app/coin-icon";
 import { AddOrderModal } from "./add-order-modal";
 import { ListingsTabView } from "./listings-tab-view";
 import { languages, niches, parsePostLink, platforms, readChoice } from "@/lib/campaigns/listings";
+import { SERVICES_BY_PLATFORM, type ServicePlatform } from "@/lib/campaigns/services";
 import { listingPublishFee } from "@/lib/credits/listing-fee";
 import { readBalance } from "@/lib/credits/wallet";
 import { fetchInstagramMedia, type InstagramMediaItem } from "@/lib/integrations/instagram-oauth";
@@ -40,13 +41,56 @@ async function publish(form: FormData) {
     rawPreview && rawPreview.length <= 2048 && rawPreview.startsWith("https://") ? rawPreview : null;
   const rawMediaId = String(form.get("provider_media_id") ?? "").trim();
   const providerMediaId = rawMediaId && /^[0-9]{1,40}$/.test(rawMediaId) ? rawMediaId : null;
-  const { error } = await client
-    .from("campaigns")
-    .insert({ ...link, title, niche, language, state, preview_url: previewUrl, provider_media_id: providerMediaId });
+
+  const platformServices =
+    link.platform in SERVICES_BY_PLATFORM
+      ? SERVICES_BY_PLATFORM[link.platform as ServicePlatform]
+      : null;
+  const rawServices = String(form.get("selected_services") ?? "")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  const uniqueServices = Array.from(new Set(rawServices));
+  const allowedServiceMap = new Map((platformServices ?? []).map((s) => [s.id, s.coins]));
+  if (
+    platformServices &&
+    uniqueServices.length > 0 &&
+    uniqueServices.some((id) => !allowedServiceMap.has(id))
+  ) {
+    redirect("/listings?status=invalid");
+  }
+  const requestedServices = platformServices ? uniqueServices : [];
+
+  const rawQty = Number(form.get("order_quantity") ?? 1);
+  if (!Number.isFinite(rawQty) || rawQty < 1 || rawQty > 100) {
+    redirect("/listings?status=invalid");
+  }
+  const orderQuantity = Math.round(rawQty);
+
+  const unitTotal = requestedServices.reduce((sum, id) => sum + (allowedServiceMap.get(id) ?? 0), 0);
+  const expectedFee = requestedServices.length > 0 ? unitTotal * orderQuantity : listingPublishFee;
+
+  const { error } = await client.from("campaigns").insert({
+    ...link,
+    title,
+    niche,
+    language,
+    state,
+    preview_url: previewUrl,
+    provider_media_id: providerMediaId,
+    requested_services: requestedServices,
+    order_quantity: orderQuantity,
+  });
   if (error?.code === "23505") redirect("/listings?status=duplicate");
   if (error?.code === "PT403") redirect("/listings?status=connect-required");
-  if (error?.code === "PT409") redirect("/listings?status=insufficient");
-  redirect(error ? "/listings?status=failed" : `/listings?status=${state === "draft" ? "draft" : "published"}`);
+  if (error?.code === "PT409") redirect(`/listings?status=insufficient&required=${expectedFee}`);
+  redirect(
+    error
+      ? "/listings?status=failed"
+      : state === "draft"
+        ? "/listings?status=draft"
+        : `/listings?status=published&charged=${expectedFee}`,
+  );
 }
 
 async function topUpEscrow(form: FormData) {
@@ -94,10 +138,12 @@ async function setState(form: FormData) {
 export default async function ListingsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; tab?: string; type?: string }>;
+  searchParams: Promise<{ status?: string; tab?: string; type?: string; charged?: string; required?: string }>;
 }) {
   const { client, memberId } = await requireMember();
-  const { status, tab, type } = await searchParams;
+  const { status, tab, type, charged, required } = await searchParams;
+  const chargedCoins = Number.isFinite(Number(charged)) && Number(charged) > 0 ? Math.round(Number(charged)) : listingPublishFee;
+  const requiredCoins = Number.isFinite(Number(required)) && Number(required) > 0 ? Math.round(Number(required)) : listingPublishFee;
   const activeTab: "listings" | "instagram" | "youtube" =
     tab === "instagram" ? "instagram" : tab === "youtube" ? "youtube" : "listings";
   const igFilter: "all" | "posts" | "reels" =
@@ -227,9 +273,9 @@ export default async function ListingsPage({
           duplicate: "This post URL is already listed on Like It Out.",
           "connect-required": "Connect an Instagram, Facebook, or YouTube account on your Profile before publishing.",
           failed: "Could not save the change. Try again.",
-          insufficient: `Publishing requires ${listingPublishFee} available coins.`,
+          insufficient: `Publishing requires ${requiredCoins} available coins.`,
           draft: "Draft saved. You can publish it from your listings.",
-          published: `Post published! ${listingPublishFee} coins charged — unlimited likes enabled.`,
+          published: `Order published! ${chargedCoins} coins charged.`,
           "claim-approved": "Claim approved! +2 coins released to the participant.",
           "claim-flagged": "Claim flagged as fake and strike recorded.",
           updated: "Listing updated.",

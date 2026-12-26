@@ -11,7 +11,7 @@ const items = [
   { path: "/videos", label: "Videos", icon: "videos" },
   { path: "/listings", label: "Listings", icon: "listings" },
   { path: "/wallet", label: "Wallet", icon: "wallet" },
-  { path: "/profile", label: "Profile", icon: "profile" },
+  { path: "/orders", label: "Orders", icon: "orders" },
 ] as const;
 
 export function WorkspaceNav() {
