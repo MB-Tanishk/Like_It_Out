@@ -176,6 +176,7 @@ export type InstagramMediaItem = {
   permalink: string;
   mediaType: string;
   imageUrl: string | null;
+  videoUrl: string | null;
   timestamp: string | null;
 };
 
@@ -234,13 +235,52 @@ export async function fetchInstagramMedia(
           : typeof raw.media_url === "string" && raw.media_url.trim()
             ? raw.media_url.trim()
             : null;
+      const videoUrl =
+        mediaType === "VIDEO" && typeof raw.media_url === "string" && raw.media_url.trim()
+          ? raw.media_url.trim()
+          : null;
       const timestamp = typeof raw.timestamp === "string" ? raw.timestamp : null;
 
-      items.push({ id, title, caption, permalink, mediaType, imageUrl, timestamp });
+      items.push({ id, title, caption, permalink, mediaType, imageUrl, videoUrl, timestamp });
     }
     return { items, tokenExpired: false };
   } catch {
     return { items: [], tokenExpired: false };
+  }
+}
+
+/**
+ * Fetches a fresh signed video/media URL and thumbnail for a single Instagram
+ * media object owned by a connected creator. Never logs access tokens.
+ */
+export async function fetchInstagramMediaUrl(
+  accessToken: string,
+  mediaId: string,
+): Promise<{ mediaUrl: string | null; thumbnailUrl: string | null }> {
+  try {
+    const url = new URL(`https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(mediaId)}`);
+    url.searchParams.set("fields", "media_url,thumbnail_url,media_type");
+    url.searchParams.set("access_token", accessToken);
+
+    const res = await fetch(url.href, { cache: "no-store" });
+    if (!res.ok) return { mediaUrl: null, thumbnailUrl: null };
+
+    const data = (await res.json()) as {
+      media_url?: unknown;
+      thumbnail_url?: unknown;
+      media_type?: unknown;
+    };
+    const mediaUrl =
+      data.media_type === "VIDEO" && typeof data.media_url === "string" && data.media_url.trim()
+        ? data.media_url.trim()
+        : null;
+    const thumbnailUrl =
+      typeof data.thumbnail_url === "string" && data.thumbnail_url.trim()
+        ? data.thumbnail_url.trim()
+        : null;
+    return { mediaUrl, thumbnailUrl };
+  } catch {
+    return { mediaUrl: null, thumbnailUrl: null };
   }
 }
 
