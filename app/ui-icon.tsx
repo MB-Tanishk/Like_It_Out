@@ -8,6 +8,7 @@ const paths: Record<string, ReactNode> = {
   listings: <><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M8 9h8m-8 6h8" /></>,
   wallet: <><rect x="3" y="5" width="18" height="14" rx="3" /><path d="M21 10h-6a2 2 0 0 0 0 4h6" /></>,
   profile: <><circle cx="12" cy="8" r="3.5" /><path d="M5 21v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2" /></>,
+  orders: <><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" /><path d="m3.3 7 8.7 5 8.7-5" /><path d="M12 22V12" /></>,
   link: <><path d="m10 14 4-4m-6 6-2 2a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0m4 0 2-2a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0" transform="translate(1 0)" /></>,
   external: <><path d="M13 5h6v6m0-6-8 8" /><path d="M18 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></>,
   arrow: <path d="M5 12h14m-6-6 6 6-6 6" />,

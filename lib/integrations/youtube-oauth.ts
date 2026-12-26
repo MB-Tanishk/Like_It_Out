@@ -122,6 +122,60 @@ export async function fetchYouTubeChannel(accessToken: string): Promise<YouTubeC
   }
 }
 
+/**
+ * Batch-fetches YouTube channel logo URLs (up to 50 IDs per 1-unit API call).
+ * Returns an empty map on error or expired tokens.
+ */
+export async function fetchYouTubeChannelAvatars(
+  accessToken: string,
+  channelIds: string[],
+): Promise<Map<string, string>> {
+  const avatars = new Map<string, string>();
+  const uniqueIds = [...new Set(channelIds.map((id) => id.trim()).filter(Boolean))].slice(0, 50);
+  if (!accessToken || uniqueIds.length === 0) return avatars;
+
+  try {
+    const url = new URL("https://www.googleapis.com/youtube/v3/channels");
+    url.searchParams.set("part", "snippet");
+    url.searchParams.set("id", uniqueIds.join(","));
+    url.searchParams.set("maxResults", String(uniqueIds.length));
+
+    const response = await fetch(url.href, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      next: { revalidate: 3600 },
+    });
+    if (!response.ok) return avatars;
+
+    const data = (await response.json()) as {
+      items?: Array<{
+        id?: unknown;
+        snippet?: {
+          thumbnails?: {
+            default?: { url?: unknown };
+            medium?: { url?: unknown };
+            high?: { url?: unknown };
+          };
+        };
+      }>;
+    };
+
+    for (const item of data.items ?? []) {
+      const id = typeof item.id === "string" ? item.id.trim() : "";
+      const thumb =
+        item.snippet?.thumbnails?.medium?.url ??
+        item.snippet?.thumbnails?.default?.url ??
+        item.snippet?.thumbnails?.high?.url;
+      if (id && typeof thumb === "string" && thumb.startsWith("https://")) {
+        avatars.set(id, thumb);
+      }
+    }
+  } catch {
+    return avatars;
+  }
+
+  return avatars;
+}
+
 export type YouTubeVideoItem = {
   id: string;
   title: string;
