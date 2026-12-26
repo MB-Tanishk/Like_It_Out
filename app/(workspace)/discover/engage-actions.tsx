@@ -8,6 +8,7 @@
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { ui } from "@/app/ui";
+import { CoinIcon } from "@/app/coin-icon";
 import likeStyles from "./like-button.module.css";
 
 const WALLET_DELTA_EVENT = "likeitout:wallet-delta";
@@ -51,6 +52,7 @@ export function DiscoverCoinPill({ initialBalance }: { initialBalance: number })
         lastDelta ? likeStyles.pillBump : ""
       }`}
     >
+      <CoinIcon size={15} />
       {balance} coins
       {lastDelta !== null && (
         <span key={`float-${bumpId}`} className={likeStyles.pillFloat} aria-hidden="true">

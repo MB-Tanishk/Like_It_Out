@@ -5,6 +5,7 @@ import { PasswordInput } from "@/app/password-input";
 import { updatePassword } from "@/app/sign-in/actions";
 import { SubmitButton } from "@/app/submit-button";
 import { PlatformIcon } from "@/app/platform-icon";
+import { CoinIcon } from "@/app/coin-icon";
 import { ui } from "@/app/ui";
 import { languages, niches, readChoice } from "@/lib/campaigns/listings";
 import { readBalance } from "@/lib/credits/wallet";
@@ -55,17 +56,23 @@ async function saveProfile(form: FormData) {
 export default async function ProfilePage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; instagram?: string }>;
+  searchParams: Promise<{ status?: string; instagram?: string; youtube?: string }>;
 }) {
   const { client, memberId, userMetadata } = await requireMember();
-  const { status, instagram } = await searchParams;
-  const [{ data, error }, igConnection, balance] = await Promise.all([
+  const { status, instagram, youtube } = await searchParams;
+  const [{ data, error }, igConnection, ytConnection, balance] = await Promise.all([
     client.from("creator_profiles").select("*").eq("user_id", memberId).maybeSingle(),
     client
       .from("social_connections")
       .select("provider_user_id, provider_username, account_type, connected_at")
       .eq("user_id", memberId)
       .eq("provider", "instagram")
+      .maybeSingle(),
+    client
+      .from("social_connections")
+      .select("provider_user_id, provider_username, account_type, connected_at")
+      .eq("user_id", memberId)
+      .eq("provider", "youtube")
       .maybeSingle(),
     readBalance(client, memberId),
   ]);
@@ -75,6 +82,7 @@ export default async function ProfilePage({
   const languageKey = readChoice(languages, data?.language ?? metadataProfile.language) ?? "en";
   const isPublic = Boolean(data?.is_public);
   const igUsername = igConnection.data?.provider_username ?? null;
+  const ytUsername = ytConnection.data?.provider_username ?? null;
 
   return (
     <section className="space-y-5">
@@ -88,6 +96,21 @@ export default async function ProfilePage({
           "password-mismatch": "Passwords did not match. Enter the same password twice.",
           unavailable: "Password update is temporarily unavailable. Try again.",
           "password-updated": "Password updated successfully.",
+        }}
+      />
+
+      <StatusMessage
+        status={youtube}
+        messages={{
+          connected: "YouTube channel connected.",
+          disconnected: "YouTube channel disconnected.",
+          denied: "YouTube connection was cancelled.",
+          duplicate: "That YouTube channel is already linked to another Like It Out member.",
+          "no-channel": "No YouTube channel was found on that Google account.",
+          expired: "Your YouTube connection link expired. Please try again.",
+          invalid: "Invalid YouTube connection response. Please try again.",
+          unconfigured: "YouTube OAuth is not configured on this environment yet.",
+          failed: "Could not update your YouTube connection. Please try again.",
         }}
       />
 
@@ -168,7 +191,7 @@ export default async function ProfilePage({
                     href="/wallet"
                     className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-page px-3.5 py-2 text-sm font-semibold text-ink no-underline tabular-nums transition-colors hover:border-ink/30"
                   >
-                    <span className="size-2 rounded-full bg-[#FF6A1A]" />
+                    <CoinIcon size={16} />
                     {balance.data.available} coins
                   </Link>
                 )}
@@ -352,20 +375,43 @@ export default async function ProfilePage({
                     )}
                   </div>
 
-                  {/* YouTube (Soon) */}
-                  <div className="flex items-center justify-between gap-3 px-5 py-3.5 opacity-70 sm:px-6">
-                    <div className="flex items-center gap-3">
+                  {/* YouTube (Live) */}
+                  <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6">
+                    <div className="flex min-w-0 items-center gap-3">
                       <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-line bg-page">
                         <PlatformIcon platform="youtube" size={20} />
                       </div>
-                      <div>
-                        <p className="m-0 text-sm font-semibold text-ink">YouTube</p>
-                        <p className="m-0 mt-0.5 text-xs text-muted">Google OAuth linking</p>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <p className="m-0 text-sm font-semibold text-ink">YouTube</p>
+                          {ytConnection.data && (
+                            <span className="rounded-full bg-mint px-2 py-0.5 text-[0.66rem] font-semibold text-success">
+                              Connected
+                            </span>
+                          )}
+                        </div>
+                        <p className="m-0 mt-0.5 truncate text-xs text-muted">
+                          {ytConnection.data
+                            ? `${ytUsername ? `@${ytUsername} · ` : ""}ID ${ytConnection.data.provider_user_id}`
+                            : "Connect your channel to list & like videos and Shorts"}
+                        </p>
                       </div>
                     </div>
-                    <span className="rounded-full bg-sky px-2.5 py-1 text-[0.7rem] font-semibold text-muted">
-                      Coming soon
-                    </span>
+
+                    {ytConnection.data ? (
+                      <form action="/api/integrations/google/youtube/disconnect" method="post">
+                        <SubmitButton variant="secondary" busy="Disconnecting…">
+                          Disconnect
+                        </SubmitButton>
+                      </form>
+                    ) : (
+                      <a
+                        className="inline-flex h-[38px] items-center justify-center rounded-lg bg-[#16131E] px-4 text-xs font-semibold text-[#FBF8F3] no-underline transition-colors hover:bg-[#272235]"
+                        href="/api/integrations/google/youtube/connect"
+                      >
+                        Connect
+                      </a>
+                    )}
                   </div>
 
                   {/* Facebook (Soon) */}
