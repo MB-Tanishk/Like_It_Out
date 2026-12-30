@@ -200,32 +200,21 @@ export function DiscoverServiceBar({
           className="-mb-px flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {PLATFORM_TABS.map(({ key, label }) => {
-            const isComingSoon = key === "facebook";
-            const active = !isComingSoon && displayedPlatform === key;
+            const active = displayedPlatform === key;
             return (
               <button
                 key={key}
                 type="button"
-                disabled={isComingSoon}
-                onClick={() => {
-                  if (!isComingSoon) pushParams(key, []);
-                }}
+                onClick={() => pushParams(key, [])}
                 aria-current={active ? "page" : undefined}
-                className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold whitespace-nowrap transition-colors ${
-                  isComingSoon
-                    ? "cursor-not-allowed border-transparent text-muted/65"
-                    : active
-                      ? "cursor-pointer border-accent text-accent"
-                      : "cursor-pointer border-transparent text-muted hover:text-ink"
+                className={`inline-flex shrink-0 cursor-pointer items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold whitespace-nowrap transition-colors ${
+                  active
+                    ? "border-accent text-accent"
+                    : "border-transparent text-muted hover:text-ink"
                 }`}
               >
                 {key !== "all" && <PlatformIcon platform={key} size={15} />}
                 <span>{label}</span>
-                {isComingSoon && (
-                  <span className="rounded-full bg-mist px-1.5 py-0.5 text-[10px] font-bold text-muted">
-                    Coming soon
-                  </span>
-                )}
               </button>
             );
           })}

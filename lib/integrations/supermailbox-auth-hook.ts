@@ -30,6 +30,7 @@ type HookConfig = {
   supermailboxKey: string;
   authTemplateKey: string;
   magicLinkTemplateKey: string;
+  recoveryTemplateKey: string;
   inviteTemplateKey: string;
   supabaseUrl: string;
   appOrigin: string;
@@ -58,9 +59,9 @@ const copyByAction: Record<string, { heading: string; message: string; buttonTex
     buttonText: "Confirm email",
   },
   recovery: {
-    heading: "Recover your Like It Out access",
-    message: "Use the link below to sign back in to your Like It Out account.",
-    buttonText: "Continue to Like It Out",
+    heading: "Reset your Like It Out password",
+    message: "We received a request to reset your password. Use the link below to choose a new password for your Like It Out account.",
+    buttonText: "Reset password",
   },
   email_change: {
     heading: "Confirm your email change",
@@ -150,6 +151,8 @@ function readHookConfig(): HookConfig | null {
   const authTemplateKey = process.env.SUPERMAILBOX_AUTH_TEMPLATE_KEY?.trim() || "account_verification_mx8tkn77";
   const magicLinkTemplateKey =
     process.env.SUPERMAILBOX_MAGIC_LINK_TEMPLATE_KEY?.trim() || "likeitout_magic_link";
+  const recoveryTemplateKey =
+    process.env.SUPERMAILBOX_RECOVERY_TEMPLATE_KEY?.trim() || "likeitout_password_reset";
   const inviteTemplateKey =
     process.env.SUPERMAILBOX_INVITE_TEMPLATE_KEY?.trim() || "untitled_email_template_mx8ub214";
   const appOrigin = getAppOrigin()?.origin ?? "";
@@ -161,6 +164,7 @@ function readHookConfig(): HookConfig | null {
     supermailboxKey,
     authTemplateKey,
     magicLinkTemplateKey,
+    recoveryTemplateKey,
     inviteTemplateKey,
     supabaseUrl,
     appOrigin,
@@ -210,7 +214,13 @@ export function buildSupermailboxAuthRequest(
   webhookId: string,
   config: Pick<
     HookConfig,
-    "mode" | "authTemplateKey" | "magicLinkTemplateKey" | "inviteTemplateKey" | "supabaseUrl" | "appOrigin"
+    | "mode"
+    | "authTemplateKey"
+    | "magicLinkTemplateKey"
+    | "recoveryTemplateKey"
+    | "inviteTemplateKey"
+    | "supabaseUrl"
+    | "appOrigin"
   >,
 ) {
   const email = trimmedString(event.user?.email);
@@ -250,7 +260,9 @@ export function buildSupermailboxAuthRequest(
       ? config.inviteTemplateKey
       : actionType === "magiclink"
         ? config.magicLinkTemplateKey
-        : config.authTemplateKey;
+        : actionType === "recovery"
+          ? config.recoveryTemplateKey
+          : config.authTemplateKey;
   const otp = trimmedString(data?.token);
   const rawName =
     trimmedString(event.user?.user_metadata?.display_name) ||
@@ -300,6 +312,8 @@ export function buildSupermailboxAuthRequest(
         ConfirmationURL: actionUrl,
         confirmation_url: actionUrl,
         verify_url: actionUrl,
+        reset_url: actionUrl,
+        RecoveryURL: actionUrl,
         magic_link: actionUrl,
         otp,
         Token: otp,

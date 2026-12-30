@@ -82,7 +82,7 @@ export default async function DiscoveryPage({
       ? "/api/integrations/meta/instagram/connect"
       : activePlatformTab === "youtube"
         ? "/api/integrations/google/youtube/connect"
-        : "/profile";
+        : "/api/integrations/meta/facebook/connect";
 
   const filtersQuery = new URLSearchParams();
   if (platform) filtersQuery.set("platform", platform);
@@ -165,21 +165,13 @@ export default async function DiscoveryPage({
                 Please connect your {selectedPlatformLabel} account
               </h2>
               <p className="m-0 mt-0.5 text-sm text-muted">
-                {activePlatformTab === "facebook"
-                  ? "Facebook account linking is coming soon. Connect Instagram or YouTube from your Profile to see orders."
-                  : `Connect your ${selectedPlatformLabel} account to view and complete ${selectedPlatformLabel} orders.`}
+                {`Connect your ${selectedPlatformLabel} account to view and complete ${selectedPlatformLabel} orders.`}
               </p>
             </div>
           </div>
-          {activePlatformTab === "facebook" ? (
-            <Link className={ui.btnSecondary} href="/profile">
-              Go to Profile
-            </Link>
-          ) : (
-            <a className={ui.btnPrimary} href={selectedPlatformConnectHref}>
-              Connect {selectedPlatformLabel}
-            </a>
-          )}
+          <a className={ui.btnPrimary} href={selectedPlatformConnectHref}>
+            Connect {selectedPlatformLabel}
+          </a>
         </div>
       ) : error ? (
         <p className="mb-4 rounded-xl bg-error-wash px-4 py-3 text-[0.92rem] font-semibold text-error" role="alert">

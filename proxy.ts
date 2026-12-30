@@ -45,9 +45,22 @@ export async function proxy(request: NextRequest) {
       },
     });
 
-    const { error } = await client.auth.getClaims();
+    const { data: claimsData, error } = await client.auth.getClaims();
     if (error && sessionFailure(error) === "unavailable") {
       request.headers.set(authUnavailableHeader, "1");
+    } else if (
+      !error &&
+      claimsData?.claims &&
+      (request.method === "GET" || request.method === "HEAD") &&
+      (request.nextUrl.pathname === "/" ||
+        request.nextUrl.pathname === "/sign-in" ||
+        request.nextUrl.pathname === "/sign-up")
+    ) {
+      const target = new URL("/dashboard", request.url);
+      const redirectRes = NextResponse.redirect(target);
+      responseHeaders.forEach((value, name) => redirectRes.headers.set(name, value));
+      for (const { name, value, options } of changes.values()) redirectRes.cookies.set(name, value, options);
+      return redirectRes;
     }
   }
 
@@ -58,5 +71,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/", "/privacy", "/data-deletion", "/dashboard/:path*", "/profile", "/listings", "/discover", "/wallet", "/report", "/moderation", "/api/v1/wallet/:path*", "/sign-in", "/sign-up", "/forgot-password", "/auth/invite", "/auth/callback", "/auth/reset-password", "/api/v1/me/:path*", "/api/v1/posts"],
+  matcher: ["/", "/privacy", "/data-deletion", "/dashboard/:path*", "/profile", "/listings", "/discover", "/videos", "/orders", "/wallet", "/report", "/moderation", "/api/v1/wallet/:path*", "/sign-in", "/sign-up", "/forgot-password", "/auth/invite", "/auth/callback", "/auth/reset-password", "/api/v1/me/:path*", "/api/v1/posts"],
 };

@@ -5,13 +5,14 @@ import { useRouter } from "next/navigation";
 import { PlatformIcon } from "@/app/platform-icon";
 import { ui } from "@/app/ui";
 
-type TabKey = "listings" | "instagram" | "youtube";
+type TabKey = "listings" | "instagram" | "youtube" | "facebook";
 
 type ListingsTabViewProps = {
   activeTab: TabKey;
   listingsCount: number | null;
   instagramCount: number | null;
   youtubeCount: number | null;
+  facebookCount: number | null;
   refreshHref?: string | null;
   refreshLabel?: string | null;
   children: ReactNode;
@@ -53,6 +54,7 @@ export function ListingsTabView({
   listingsCount,
   instagramCount,
   youtubeCount,
+  facebookCount,
   refreshHref,
   refreshLabel,
   children,
@@ -127,6 +129,25 @@ export function ListingsTabView({
             {youtubeCount !== null && (
               <span className="rounded-full bg-mist px-2 py-0.5 text-[0.72rem] font-semibold tabular-nums text-ink/80">
                 {youtubeCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigateTab("facebook", "/listings?tab=facebook")}
+            aria-current={displayedTab === "facebook" ? "page" : undefined}
+            className={`inline-flex cursor-pointer items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${
+              displayedTab === "facebook"
+                ? "border-accent text-accent"
+                : "border-transparent text-muted hover:text-ink"
+            }`}
+          >
+            <PlatformIcon platform="facebook" size={15} />
+            <span>Facebook</span>
+            {facebookCount !== null && (
+              <span className="rounded-full bg-mist px-2 py-0.5 text-[0.72rem] font-semibold tabular-nums text-ink/80">
+                {facebookCount}
               </span>
             )}
           </button>
