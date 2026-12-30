@@ -231,7 +231,12 @@ export function AddOrderModal({
                 <p className="m-0 mt-0.5 flex items-center gap-1.5 text-xs text-muted">
                   <PlatformIcon platform={platform} size={12} />
                   <span>
-                    {platform === "instagram" ? "Instagram" : "YouTube"} · {mediaLabel}
+                    {platform === "instagram"
+                      ? "Instagram"
+                      : platform === "youtube"
+                        ? "YouTube"
+                        : "Facebook"}{" "}
+                    · {mediaLabel}
                   </span>
                 </p>
               </div>

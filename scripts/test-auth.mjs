@@ -215,6 +215,7 @@ try {
     "SUPERMAILBOX_MODE=transactional",
     "SUPERMAILBOX_AUTH_TEMPLATE_KEY=test-verification",
     "SUPERMAILBOX_MAGIC_LINK_TEMPLATE_KEY=test-magic-link",
+    "SUPERMAILBOX_RECOVERY_TEMPLATE_KEY=test-recovery",
   ].join("\n"), { mode: 0o600 });
 
   startProvider();
