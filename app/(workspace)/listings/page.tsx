@@ -5,10 +5,16 @@ import { SubmitButton } from "@/app/submit-button";
 import { ui } from "@/app/ui";
 import { Icon } from "@/app/ui-icon";
 import { PlatformIcon } from "@/app/platform-icon";
+import { CoinIcon } from "@/app/coin-icon";
+import { AddOrderModal } from "./add-order-modal";
+import { ListingsTabView } from "./listings-tab-view";
 import { languages, niches, parsePostLink, platforms, readChoice } from "@/lib/campaigns/listings";
+import { SERVICES_BY_PLATFORM, type ServicePlatform } from "@/lib/campaigns/services";
 import { listingPublishFee } from "@/lib/credits/listing-fee";
 import { readBalance } from "@/lib/credits/wallet";
+import { fetchFacebookPagePosts, type FacebookPostItem } from "@/lib/integrations/facebook-oauth";
 import { fetchInstagramMedia, type InstagramMediaItem } from "@/lib/integrations/instagram-oauth";
+import { fetchYouTubeVideos, type YouTubeVideoItem } from "@/lib/integrations/youtube-oauth";
 import { requireMember } from "@/lib/identity/require-member";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
@@ -36,13 +42,56 @@ async function publish(form: FormData) {
     rawPreview && rawPreview.length <= 2048 && rawPreview.startsWith("https://") ? rawPreview : null;
   const rawMediaId = String(form.get("provider_media_id") ?? "").trim();
   const providerMediaId = rawMediaId && /^[0-9]{1,40}$/.test(rawMediaId) ? rawMediaId : null;
-  const { error } = await client
-    .from("campaigns")
-    .insert({ ...link, title, niche, language, state, preview_url: previewUrl, provider_media_id: providerMediaId });
+
+  const platformServices =
+    link.platform in SERVICES_BY_PLATFORM
+      ? SERVICES_BY_PLATFORM[link.platform as ServicePlatform]
+      : null;
+  const rawServices = String(form.get("selected_services") ?? "")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  const uniqueServices = Array.from(new Set(rawServices));
+  const allowedServiceMap = new Map((platformServices ?? []).map((s) => [s.id, s.coins]));
+  if (
+    platformServices &&
+    uniqueServices.length > 0 &&
+    uniqueServices.some((id) => !allowedServiceMap.has(id))
+  ) {
+    redirect("/listings?status=invalid");
+  }
+  const requestedServices = platformServices ? uniqueServices : [];
+
+  const rawQty = Number(form.get("order_quantity") ?? 1);
+  if (!Number.isFinite(rawQty) || rawQty < 1 || rawQty > 100) {
+    redirect("/listings?status=invalid");
+  }
+  const orderQuantity = Math.round(rawQty);
+
+  const unitTotal = requestedServices.reduce((sum, id) => sum + (allowedServiceMap.get(id) ?? 0), 0);
+  const expectedFee = requestedServices.length > 0 ? unitTotal * orderQuantity : listingPublishFee;
+
+  const { error } = await client.from("campaigns").insert({
+    ...link,
+    title,
+    niche,
+    language,
+    state,
+    preview_url: previewUrl,
+    provider_media_id: providerMediaId,
+    requested_services: requestedServices,
+    order_quantity: orderQuantity,
+  });
   if (error?.code === "23505") redirect("/listings?status=duplicate");
   if (error?.code === "PT403") redirect("/listings?status=connect-required");
-  if (error?.code === "PT409") redirect("/listings?status=insufficient");
-  redirect(error ? "/listings?status=failed" : `/listings?status=${state === "draft" ? "draft" : "published"}`);
+  if (error?.code === "PT409") redirect(`/listings?status=insufficient&required=${expectedFee}`);
+  redirect(
+    error
+      ? "/listings?status=failed"
+      : state === "draft"
+        ? "/listings?status=draft"
+        : `/listings?status=published&charged=${expectedFee}`,
+  );
 }
 
 async function topUpEscrow(form: FormData) {
@@ -90,12 +139,25 @@ async function setState(form: FormData) {
 export default async function ListingsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; tab?: string }>;
+  searchParams: Promise<{ status?: string; tab?: string; type?: string; charged?: string; required?: string }>;
 }) {
   const { client, memberId } = await requireMember();
-  const { status, tab } = await searchParams;
-  const activeTab = tab === "instagram" ? "instagram" : "listings";
-  const [{ data, error }, balance, igConn, profileRes, oauthCheck] = await Promise.all([
+  const { status, tab, type, charged, required } = await searchParams;
+  const chargedCoins = Number.isFinite(Number(charged)) && Number(charged) > 0 ? Math.round(Number(charged)) : listingPublishFee;
+  const requiredCoins = Number.isFinite(Number(required)) && Number(required) > 0 ? Math.round(Number(required)) : listingPublishFee;
+  const activeTab: "listings" | "instagram" | "youtube" | "facebook" =
+    tab === "instagram"
+      ? "instagram"
+      : tab === "youtube"
+        ? "youtube"
+        : tab === "facebook"
+          ? "facebook"
+          : "listings";
+  const igFilter: "all" | "posts" | "reels" =
+    type === "posts" ? "posts" : type === "reels" ? "reels" : "all";
+  const ytFilter: "all" | "videos" | "shorts" =
+    type === "videos" ? "videos" : type === "shorts" ? "shorts" : "all";
+  const [{ data, error }, balance, igConn, ytConn, fbConn, profileRes, oauthCheck] = await Promise.all([
     client
       .from("campaigns")
       .select("id, title, platform, niche, language, canonical_url, state, escrow_balance, preview_url")
@@ -108,6 +170,18 @@ export default async function ListingsPage({
       .select("provider_user_id, provider_username")
       .eq("user_id", memberId)
       .eq("provider", "instagram")
+      .maybeSingle(),
+    client
+      .from("social_connections")
+      .select("provider_user_id, provider_username")
+      .eq("user_id", memberId)
+      .eq("provider", "youtube")
+      .maybeSingle(),
+    client
+      .from("social_connections")
+      .select("provider_user_id, provider_username")
+      .eq("user_id", memberId)
+      .eq("provider", "facebook")
       .maybeSingle(),
     client.from("creator_profiles").select("niche, language").eq("user_id", memberId).maybeSingle(),
     client
@@ -149,11 +223,65 @@ export default async function ListingsPage({
           .maybeSingle()
       : null;
     if (tokenRow?.data?.access_token) {
-      const media = await fetchInstagramMedia(tokenRow.data.access_token, igConn.data.provider_user_id, 12);
+      const media = await fetchInstagramMedia(tokenRow.data.access_token, igConn.data.provider_user_id, 24);
       igMedia = media.items;
       needsReconnect = media.tokenExpired;
     } else {
       needsReconnect = true;
+    }
+  }
+
+  const igPosts = igMedia.filter((item) => item.mediaType !== "VIDEO");
+  const igReels = igMedia.filter((item) => item.mediaType === "VIDEO");
+  const visibleIgMedia =
+    igFilter === "posts" ? igPosts : igFilter === "reels" ? igReels : igMedia;
+
+  let ytVideos: YouTubeVideoItem[] = [];
+  let ytNeedsReconnect = false;
+  if (ytConn.data) {
+    const admin = createSupabaseAdminClient();
+    const tokenRow = admin
+      ? await admin
+          .from("social_connection_tokens")
+          .select("access_token")
+          .eq("user_id", memberId)
+          .eq("provider", "youtube")
+          .maybeSingle()
+      : null;
+    if (tokenRow?.data?.access_token) {
+      const ytRes = await fetchYouTubeVideos(tokenRow.data.access_token, ytConn.data.provider_user_id, 24);
+      ytVideos = ytRes.items;
+      ytNeedsReconnect = ytRes.tokenExpired;
+    } else {
+      ytNeedsReconnect = true;
+    }
+  }
+
+  const ytLongVideos = ytVideos.filter((item) => !item.isShort);
+  const ytShorts = ytVideos.filter((item) => item.isShort);
+  const visibleYtVideos =
+    ytFilter === "videos" ? ytLongVideos : ytFilter === "shorts" ? ytShorts : ytVideos;
+
+  let fbPosts: FacebookPostItem[] = [];
+  let fbNeedsReconnect = false;
+  let fbMissingPermission = false;
+  if (fbConn.data) {
+    const admin = createSupabaseAdminClient();
+    const tokenRow = admin
+      ? await admin
+          .from("social_connection_tokens")
+          .select("access_token")
+          .eq("user_id", memberId)
+          .eq("provider", "facebook")
+          .maybeSingle()
+      : null;
+    if (tokenRow?.data?.access_token) {
+      const fbRes = await fetchFacebookPagePosts(tokenRow.data.access_token, fbConn.data.provider_user_id, 24);
+      fbPosts = fbRes.items;
+      fbNeedsReconnect = fbRes.tokenExpired;
+      fbMissingPermission = fbRes.missingPermission;
+    } else {
+      fbNeedsReconnect = true;
     }
   }
 
@@ -168,6 +296,7 @@ export default async function ListingsPage({
         </div>
         {balance.data && (
           <Link href="/wallet" className={`${ui.pill} py-1.5 px-3 text-[0.86rem] tabular-nums no-underline`}>
+            <CoinIcon size={15} />
             {balance.data.available} coins
           </Link>
         )}
@@ -180,9 +309,9 @@ export default async function ListingsPage({
           duplicate: "This post URL is already listed on Like It Out.",
           "connect-required": "Connect an Instagram, Facebook, or YouTube account on your Profile before publishing.",
           failed: "Could not save the change. Try again.",
-          insufficient: `Publishing requires ${listingPublishFee} available coins.`,
+          insufficient: `Publishing requires ${requiredCoins} available coins.`,
           draft: "Draft saved. You can publish it from your listings.",
-          published: `Post published! ${listingPublishFee} coins charged — unlimited likes enabled.`,
+          published: `Order published! ${chargedCoins} coins charged.`,
           "claim-approved": "Claim approved! +2 coins released to the participant.",
           "claim-flagged": "Claim flagged as fake and strike recorded.",
           updated: "Listing updated.",
@@ -243,48 +372,32 @@ export default async function ListingsPage({
         </div>
       )}
 
-      {/* Clean Tab Bar */}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-line">
-        <nav className="-mb-px flex items-center gap-1" aria-label="Listings view">
-          <Link
-            href="/listings"
-            className={`inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold no-underline transition-colors ${
-              activeTab === "listings"
-                ? "border-accent text-accent"
-                : "border-transparent text-muted hover:text-ink"
-            }`}
-          >
-            <span>My listings</span>
-            {!error && data && (
-              <span className="rounded-full bg-mist px-2 py-0.5 text-[0.72rem] font-semibold tabular-nums text-ink/80">
-                {data.length}
-              </span>
-            )}
-          </Link>
-          <Link
-            href="/listings?tab=instagram"
-            className={`inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold no-underline transition-colors ${
-              activeTab === "instagram"
-                ? "border-accent text-accent"
-                : "border-transparent text-muted hover:text-ink"
-            }`}
-          >
-            <PlatformIcon platform="instagram" size={15} />
-            <span>Instagram posts</span>
-            {igConn.data && !needsReconnect && (
-              <span className="rounded-full bg-mist px-2 py-0.5 text-[0.72rem] font-semibold tabular-nums text-ink/80">
-                {igMedia.length}
-              </span>
-            )}
-          </Link>
-        </nav>
-
-        {activeTab === "instagram" && igConn.data && !needsReconnect && (
-          <a className={`${ui.btnSecondary} mb-2`} href="/listings?tab=instagram">
-            Refresh posts
-          </a>
-        )}
-      </div>
+      {/* Tab Bar + Content with Instant Shimmer Skeleton */}
+      <ListingsTabView
+        activeTab={activeTab}
+        listingsCount={!error && data ? data.length : null}
+        instagramCount={igConn.data && !needsReconnect ? igMedia.length : null}
+        youtubeCount={ytConn.data && !ytNeedsReconnect ? ytVideos.length : null}
+        facebookCount={fbConn.data && !fbNeedsReconnect && !fbMissingPermission ? fbPosts.length : null}
+        refreshHref={
+          activeTab === "instagram" && igConn.data && !needsReconnect
+            ? "/listings?tab=instagram"
+            : activeTab === "youtube" && ytConn.data && !ytNeedsReconnect
+              ? "/listings?tab=youtube"
+              : activeTab === "facebook" && fbConn.data && !fbNeedsReconnect
+                ? "/listings?tab=facebook"
+                : null
+        }
+        refreshLabel={
+          activeTab === "instagram"
+            ? "Refresh posts"
+            : activeTab === "youtube"
+              ? "Refresh videos"
+              : activeTab === "facebook"
+                ? "Refresh posts"
+                : null
+        }
+      >
 
       {activeTab === "listings" ? (
       <div id="new-listing">
@@ -389,6 +502,289 @@ export default async function ListingsPage({
             </ul>
           )}
       </div>
+      ) : activeTab === "facebook" ? (
+        !fbConn.data ? (
+          <div className={`${ui.card} flex flex-wrap items-center justify-between gap-4`}>
+            <div className="flex items-center gap-3">
+              <PlatformIcon platform="facebook" size={26} />
+              <div>
+                <h2 className="m-0 text-sm font-semibold text-ink">No Facebook Page connected</h2>
+                <p className="m-0 mt-0.5 text-xs text-muted">
+                  Connect your Facebook Page to browse and publish posts directly.
+                </p>
+              </div>
+            </div>
+            <a className={ui.btnPrimary} href="/api/integrations/meta/facebook/connect">
+              Connect Facebook
+            </a>
+          </div>
+        ) : (
+          <div>
+            <div className="mb-3">
+              <h2 className={`${ui.sectionTitle} flex items-center gap-2`}>
+                <PlatformIcon platform="facebook" size={20} />
+                Connected Page{fbConn.data.provider_username ? ` · ${fbConn.data.provider_username}` : ""}
+              </h2>
+              <p className="m-0 mt-0.5 text-xs text-muted">
+                Recent posts from your connected Facebook Page.
+              </p>
+            </div>
+
+            {fbNeedsReconnect ? (
+              <div className={`${ui.card} flex flex-wrap items-center justify-between gap-3`}>
+                <p className="m-0 text-[0.92rem] text-muted">
+                  Your Facebook session expired. Reconnect Facebook to browse and publish Page posts.
+                </p>
+                <a className={ui.btnPrimary} href="/api/integrations/meta/facebook/connect">
+                  Reconnect Facebook
+                </a>
+              </div>
+            ) : fbMissingPermission ? (
+              <div className={`${ui.card} flex flex-wrap items-center justify-between gap-3`}>
+                <div>
+                  <p className="m-0 text-sm font-semibold text-ink">Page posts permission needed</p>
+                  <p className="m-0 mt-1 text-xs text-muted">
+                    Reconnect Facebook to grant <code>pages_read_engagement</code> (make sure it is added under Meta App Dashboard → Use cases → Manage everything on your Page).
+                  </p>
+                </div>
+                <a className={ui.btnPrimary} href="/api/integrations/meta/facebook/connect">
+                  Reconnect Facebook
+                </a>
+              </div>
+            ) : fbPosts.length === 0 ? (
+              <div className={ui.card}>
+                <p className="m-0 text-muted">No published posts were returned for this Facebook Page yet.</p>
+              </div>
+            ) : (
+              <ul className="m-0 grid list-none grid-cols-1 gap-5 p-0 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {fbPosts.map((item) => {
+                  const parsed = parsePostLink(item.permalink);
+                  const alreadyListed = parsed ? existingUrls.has(parsed.canonical_url) : false;
+                  return (
+                    <li key={item.id} className={`${ui.card} flex flex-col gap-3 p-4`}>
+                      {item.imageUrl ? (
+                        <a
+                          href={item.permalink}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="block overflow-hidden rounded-xl border border-line bg-sky/30"
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={item.imageUrl}
+                            alt={item.title}
+                            className="aspect-square w-full object-cover"
+                            loading="lazy"
+                          />
+                        </a>
+                      ) : (
+                        <div className="flex aspect-square w-full items-center justify-center rounded-xl border border-line bg-sky/30 text-sm font-semibold text-muted">
+                          Post
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={ui.pill}>Post</span>
+                        {alreadyListed && <span className={`${ui.pill} bg-mint text-success`}>Listed</span>}
+                      </div>
+                      <p className="m-0 line-clamp-2 text-[0.9rem] font-semibold text-ink">{item.title}</p>
+                      {parsed ? (
+                        alreadyListed ? (
+                          <a className={ui.btnQuiet} href={parsed.canonical_url} target="_blank" rel="noopener noreferrer">
+                            View on Facebook <Icon name="external" size={14} />
+                          </a>
+                        ) : (
+                          <AddOrderModal
+                            platform="facebook"
+                            title={item.title}
+                            url={item.permalink}
+                            previewUrl={item.imageUrl}
+                            providerMediaId={item.id}
+                            mediaLabel="Post"
+                            defaultNiche={defaultNiche}
+                            defaultLanguage={defaultLanguage}
+                            availableCoins={balance.data?.available ?? 0}
+                            publishFee={listingPublishFee}
+                            action={publish}
+                          />
+                        )
+                      ) : (
+                        <p className="m-0 text-xs text-muted">Unsupported link format.</p>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        )
+      ) : activeTab === "youtube" ? (
+        !ytConn.data ? (
+          <div className={`${ui.card} flex flex-wrap items-center justify-between gap-4`}>
+            <div className="flex items-center gap-3">
+              <PlatformIcon platform="youtube" size={26} />
+              <div>
+                <h2 className="m-0 text-sm font-semibold text-ink">No YouTube channel connected</h2>
+                <p className="m-0 mt-0.5 text-xs text-muted">
+                  Connect your YouTube channel to browse and publish videos and Shorts directly.
+                </p>
+              </div>
+            </div>
+            <a className={ui.btnPrimary} href="/api/integrations/google/youtube/connect">
+              Connect YouTube
+            </a>
+          </div>
+        ) : (
+          <div>
+            {!ytNeedsReconnect && ytVideos.length > 0 && (
+              <nav
+                aria-label="YouTube media type"
+                className="mb-3 inline-flex items-center gap-1 rounded-full border border-line bg-paper p-1 shadow-xs"
+              >
+                <Link
+                  href="/listings?tab=youtube"
+                  aria-current={ytFilter === "all" ? "page" : undefined}
+                  className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-full px-3.5 py-1 text-sm font-bold no-underline transition-colors ${
+                    ytFilter === "all" ? "bg-ink text-paper" : "text-muted hover:text-ink"
+                  }`}
+                >
+                  All
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[0.7rem] tabular-nums ${
+                      ytFilter === "all" ? "bg-white/20 text-paper" : "bg-mist text-ink/80"
+                    }`}
+                  >
+                    {ytVideos.length}
+                  </span>
+                </Link>
+                <Link
+                  href="/listings?tab=youtube&type=videos"
+                  aria-current={ytFilter === "videos" ? "page" : undefined}
+                  className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-full px-3.5 py-1 text-sm font-bold no-underline transition-colors ${
+                    ytFilter === "videos" ? "bg-ink text-paper" : "text-muted hover:text-ink"
+                  }`}
+                >
+                  Videos
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[0.7rem] tabular-nums ${
+                      ytFilter === "videos" ? "bg-white/20 text-paper" : "bg-mist text-ink/80"
+                    }`}
+                  >
+                    {ytLongVideos.length}
+                  </span>
+                </Link>
+                <Link
+                  href="/listings?tab=youtube&type=shorts"
+                  aria-current={ytFilter === "shorts" ? "page" : undefined}
+                  className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-full px-3.5 py-1 text-sm font-bold no-underline transition-colors ${
+                    ytFilter === "shorts" ? "bg-ink text-paper" : "text-muted hover:text-ink"
+                  }`}
+                >
+                  Shorts
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[0.7rem] tabular-nums ${
+                      ytFilter === "shorts" ? "bg-white/20 text-paper" : "bg-mist text-ink/80"
+                    }`}
+                  >
+                    {ytShorts.length}
+                  </span>
+                </Link>
+              </nav>
+            )}
+
+            <div className="mb-3">
+              <h2 className={`${ui.sectionTitle} flex items-center gap-2`}>
+                <PlatformIcon platform="youtube" size={20} />
+                Connected channel{ytConn.data.provider_username ? ` · @${ytConn.data.provider_username}` : ""}
+              </h2>
+              <p className="m-0 mt-0.5 text-xs text-muted">
+                Latest videos and Shorts load automatically every time you open this tab.
+              </p>
+            </div>
+
+            {ytNeedsReconnect ? (
+              <div className={`${ui.card} flex flex-wrap items-center justify-between gap-3`}>
+                <p className="m-0 text-[0.92rem] text-muted">
+                  Your YouTube session expired. Reconnect YouTube to browse and publish videos and Shorts.
+                </p>
+                <a className={ui.btnPrimary} href="/api/integrations/google/youtube/connect">
+                  Reconnect YouTube
+                </a>
+              </div>
+            ) : ytVideos.length === 0 ? (
+              <div className={ui.card}>
+                <p className="m-0 text-muted">No videos or Shorts were returned for this YouTube channel yet.</p>
+              </div>
+            ) : visibleYtVideos.length === 0 ? (
+              <div className={ui.card}>
+                <p className="m-0 text-muted">
+                  {ytFilter === "videos"
+                    ? "No long-form videos found on this channel yet."
+                    : "No Shorts (60s or shorter) found on this channel yet."}
+                </p>
+              </div>
+            ) : (
+              <ul className="m-0 grid list-none grid-cols-1 gap-5 p-0 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {visibleYtVideos.map((item) => {
+                  const parsed = parsePostLink(item.permalink);
+                  const alreadyListed = parsed ? existingUrls.has(parsed.canonical_url) : false;
+                  const mediaLabel = item.isShort ? "Short" : "Video";
+                  return (
+                    <li key={item.id} className={`${ui.card} flex flex-col gap-3 p-4`}>
+                      {item.thumbnailUrl ? (
+                        <a
+                          href={item.permalink}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="block overflow-hidden rounded-xl border border-line bg-sky/30"
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={item.thumbnailUrl}
+                            alt={item.title}
+                            className="aspect-video w-full object-cover"
+                            loading="lazy"
+                          />
+                        </a>
+                      ) : (
+                        <div className="flex aspect-video w-full items-center justify-center rounded-xl border border-line bg-sky/30 text-sm font-semibold text-muted">
+                          {mediaLabel}
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={ui.pill}>{mediaLabel}</span>
+                        {alreadyListed && <span className={`${ui.pill} bg-mint text-success`}>Listed</span>}
+                      </div>
+                      <p className="m-0 line-clamp-2 text-[0.9rem] font-semibold text-ink">{item.title}</p>
+                      {parsed ? (
+                        alreadyListed ? (
+                          <a className={ui.btnQuiet} href={parsed.canonical_url} target="_blank" rel="noopener noreferrer">
+                            View on YouTube <Icon name="external" size={14} />
+                          </a>
+                        ) : (
+                          <AddOrderModal
+                            platform="youtube"
+                            title={item.title}
+                            url={item.permalink}
+                            previewUrl={item.thumbnailUrl}
+                            providerMediaId={item.id}
+                            mediaLabel={mediaLabel}
+                            defaultNiche={defaultNiche}
+                            defaultLanguage={defaultLanguage}
+                            availableCoins={balance.data?.available ?? 0}
+                            publishFee={listingPublishFee}
+                            action={publish}
+                          />
+                        )
+                      ) : (
+                        <p className="m-0 text-xs text-muted">Unsupported link format.</p>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        )
       ) : !igConn.data ? (
         <div className={`${ui.card} flex flex-wrap items-center justify-between gap-4`}>
           <div className="flex items-center gap-3">
@@ -406,6 +802,62 @@ export default async function ListingsPage({
         </div>
       ) : (
         <div>
+          {!needsReconnect && igMedia.length > 0 && (
+            <nav
+              aria-label="Instagram media type"
+              className="mb-3 inline-flex items-center gap-1 rounded-full border border-line bg-paper p-1 shadow-xs"
+            >
+              <Link
+                href="/listings?tab=instagram"
+                aria-current={igFilter === "all" ? "page" : undefined}
+                className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-full px-3.5 py-1 text-sm font-bold no-underline transition-colors ${
+                  igFilter === "all" ? "bg-ink text-paper" : "text-muted hover:text-ink"
+                }`}
+              >
+                All
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[0.7rem] tabular-nums ${
+                    igFilter === "all" ? "bg-white/20 text-paper" : "bg-mist text-ink/80"
+                  }`}
+                >
+                  {igMedia.length}
+                </span>
+              </Link>
+              <Link
+                href="/listings?tab=instagram&type=posts"
+                aria-current={igFilter === "posts" ? "page" : undefined}
+                className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-full px-3.5 py-1 text-sm font-bold no-underline transition-colors ${
+                  igFilter === "posts" ? "bg-ink text-paper" : "text-muted hover:text-ink"
+                }`}
+              >
+                Posts
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[0.7rem] tabular-nums ${
+                    igFilter === "posts" ? "bg-white/20 text-paper" : "bg-mist text-ink/80"
+                  }`}
+                >
+                  {igPosts.length}
+                </span>
+              </Link>
+              <Link
+                href="/listings?tab=instagram&type=reels"
+                aria-current={igFilter === "reels" ? "page" : undefined}
+                className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-full px-3.5 py-1 text-sm font-bold no-underline transition-colors ${
+                  igFilter === "reels" ? "bg-ink text-paper" : "text-muted hover:text-ink"
+                }`}
+              >
+                Reels
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[0.7rem] tabular-nums ${
+                    igFilter === "reels" ? "bg-white/20 text-paper" : "bg-mist text-ink/80"
+                  }`}
+                >
+                  {igReels.length}
+                </span>
+              </Link>
+            </nav>
+          )}
+
           <div className="mb-3">
             <h2 className={`${ui.sectionTitle} flex items-center gap-2`}>
               <PlatformIcon platform="instagram" size={20} />
@@ -429,9 +881,17 @@ export default async function ListingsPage({
             <div className={ui.card}>
               <p className="m-0 text-muted">No public Instagram posts or Reels were returned for this account yet.</p>
             </div>
+          ) : visibleIgMedia.length === 0 ? (
+            <div className={ui.card}>
+              <p className="m-0 text-muted">
+                {igFilter === "posts"
+                  ? "No image or carousel posts found on this Instagram account yet."
+                  : "No Reels found on this Instagram account yet."}
+              </p>
+            </div>
           ) : (
             <ul className="m-0 grid list-none grid-cols-1 gap-5 p-0 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {igMedia.map((item) => {
+              {visibleIgMedia.map((item) => {
                 const parsed = parsePostLink(item.permalink);
                 const alreadyListed = parsed ? existingUrls.has(parsed.canonical_url) : false;
                 const mediaLabel =
@@ -464,20 +924,19 @@ export default async function ListingsPage({
                           View on Instagram <Icon name="external" size={14} />
                         </a>
                       ) : (
-                        <form className="mt-auto flex flex-wrap items-center gap-2 pt-1" action={publish}>
-                          <input type="hidden" name="title" value={item.title} />
-                          <input type="hidden" name="url" value={item.permalink} />
-                          <input type="hidden" name="preview_url" value={item.imageUrl ?? ""} />
-                          <input type="hidden" name="provider_media_id" value={item.id} />
-                          <input type="hidden" name="niche" value={defaultNiche} />
-                          <input type="hidden" name="language" value={defaultLanguage} />
-                          <SubmitButton name="publish" value="active" busy="Publishing…">
-                            Publish ({listingPublishFee} coins)
-                          </SubmitButton>
-                          <SubmitButton variant="secondary" name="publish" value="draft">
-                            Save draft
-                          </SubmitButton>
-                        </form>
+                        <AddOrderModal
+                          platform="instagram"
+                          title={item.title}
+                          url={item.permalink}
+                          previewUrl={item.imageUrl}
+                          providerMediaId={item.id}
+                          mediaLabel={mediaLabel}
+                          defaultNiche={defaultNiche}
+                          defaultLanguage={defaultLanguage}
+                          availableCoins={balance.data?.available ?? 0}
+                          publishFee={listingPublishFee}
+                          action={publish}
+                        />
                       )
                     ) : (
                       <p className="m-0 text-xs text-muted">Unsupported link format.</p>
@@ -489,6 +948,7 @@ export default async function ListingsPage({
           )}
         </div>
       )}
+      </ListingsTabView>
     </section>
   );
 }

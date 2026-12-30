@@ -21,7 +21,7 @@ export const platforms = {
   sharechat: "ShareChat",
 };
 
-export const feedbackOnlyPlatforms = new Set<string>(["youtube", "x"]);
+export const feedbackOnlyPlatforms = new Set<string>(["x"]);
 
 export function isFeedbackOnlyPlatform(platform: string) {
   return feedbackOnlyPlatforms.has(platform);

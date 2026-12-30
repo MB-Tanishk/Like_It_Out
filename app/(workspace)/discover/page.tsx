@@ -1,116 +1,50 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { StatusMessage } from "@/app/fields";
-import { SubmitButton } from "@/app/submit-button";
 import { ui } from "@/app/ui";
 import { Icon } from "@/app/ui-icon";
 import { PlatformIcon } from "@/app/platform-icon";
 import { isFeedbackOnlyPlatform, languages, niches, platforms, readChoice } from "@/lib/campaigns/listings";
 import { discoveryFilters, readDiscovery } from "@/lib/campaigns/discovery";
 import { readBalance } from "@/lib/credits/wallet";
-import { publishInstagramLike } from "@/lib/integrations/instagram-oauth";
 import { requireMember } from "@/lib/identity/require-member";
-import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { DiscoverCoinPill, DiscoverNoticeBanner } from "./engage-actions";
+import { DiscoverPostCard } from "./discover-post-card";
+import { DiscoverServiceBar } from "./discover-service-bar";
+
+const ALLOWED_SERVICES = new Set([
+  "like",
+  "share",
+  "comment",
+  "follow",
+  "subscribe",
+  "view",
+  "save",
+  "repost",
+  "story",
+  "combo",
+]);
+
+function postMatchesServices(requestedServices: string[] | null | undefined, selectedServices: string[]): boolean {
+  if (selectedServices.length === 0) return true;
+  const orderServices = (requestedServices ?? []).map((s) => s.trim().toLowerCase()).filter(Boolean);
+  // Only show posts that actually have an order placed for the selected service(s).
+  if (orderServices.length === 0) return false;
+
+  return selectedServices.some((service) => {
+    if (service === "combo") return orderServices.length > 1;
+    return orderServices.includes(service);
+  });
+}
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Discover" };
-
-function actionLabel(base: string, status: string | null, count: number) {
-  if (status === "pending") return `Pending (${count})`;
-  if (status === "approved" || status === "auto_settled") return `${base}d (${count})`;
-  if (status === "flagged") return `Flagged (${count})`;
-  return `${base} +2 (${count})`;
-}
-
-async function engage(form: FormData) {
-  "use server";
-  const { client, memberId } = await requireMember();
-  const campaignId = String(form.get("campaign_id") ?? "").trim();
-  const actionKind = String(form.get("action_kind") ?? "").trim();
-  const feedbackText = String(form.get("feedback_text") ?? "").trim();
-  const platform = String(form.get("platform") ?? "").trim();
-  const mediaId = String(form.get("provider_media_id") ?? "").trim();
-
-  if (
-    !campaignId ||
-    (actionKind !== "eligible_like" && actionKind !== "eligible_share" && actionKind !== "in_app_feedback")
-  ) {
-    redirect("/discover?status=failed");
-  }
-
-  // Real user-triggered Instagram API Like (instant +2 coins ONLY after Meta confirms success).
-  if (actionKind === "eligible_like" && platform === "instagram" && mediaId && /^[0-9]{1,40}$/.test(mediaId)) {
-    const admin = createSupabaseAdminClient();
-    if (!admin) redirect("/discover?status=ig-unconfigured");
-
-    const [{ data: igConn }, { data: igToken }] = await Promise.all([
-      admin
-        .from("social_connections")
-        .select("provider_user_id")
-        .eq("user_id", memberId)
-        .eq("provider", "instagram")
-        .maybeSingle(),
-      admin
-        .from("social_connection_tokens")
-        .select("access_token")
-        .eq("user_id", memberId)
-        .eq("provider", "instagram")
-        .maybeSingle(),
-    ]);
-
-    if (!igConn?.provider_user_id) {
-      redirect("/discover?status=connect-required");
-    }
-    if (!igToken?.access_token) {
-      redirect("/discover?status=ig-reconnect");
-    }
-
-    const likeResult = await publishInstagramLike(igToken.access_token, igConn.provider_user_id, mediaId);
-    if (!likeResult.ok) {
-      if (likeResult.tokenExpired) redirect("/discover?status=ig-reconnect");
-      if (likeResult.missingPermission) redirect("/discover?status=ig-permission");
-      redirect("/discover?status=ig-like-failed");
-    }
-
-    const { data: settled, error: settleError } = await admin.rpc("settle_verified_like", {
-      p_campaign_id: campaignId,
-      p_participant_id: memberId,
-    });
-    if (settleError) {
-      if (settleError.code === "PT409") redirect("/discover?status=owner-insufficient");
-      if (settleError.code === "23514") redirect("/discover?status=self-blocked");
-      redirect("/discover?status=failed");
-    }
-    const settledStatus = (settled as { status?: string } | null)?.status;
-    redirect(settledStatus === "already_recorded" ? "/discover?status=already" : "/discover?status=liked-verified");
-  }
-
-  const { data, error } = await client.rpc("record_campaign_engagement", {
-    p_campaign_id: campaignId,
-    p_action_kind: actionKind,
-    p_feedback_text: actionKind === "in_app_feedback" ? feedbackText : undefined,
-  });
-
-  if (error) {
-    if (error.code === "PT403") redirect("/discover?status=connect-required");
-    if (error.code === "PT429") redirect("/discover?status=cooldown");
-    if (error.code === "PT409") redirect("/discover?status=owner-insufficient");
-    if (error.code === "22023") redirect("/discover?status=feedback-short");
-    if (error.code === "23514") redirect("/discover?status=self-blocked");
-    redirect("/discover?status=failed");
-  }
-
-  const status = (data as { status?: string } | null)?.status;
-  if (status === "already_recorded") redirect("/discover?status=already");
-  if (status === "rewarded") redirect("/discover?status=feedback-rewarded");
-  redirect(actionKind === "eligible_share" ? "/discover?status=shared-pending" : "/discover?status=liked-pending");
-}
 
 export default async function DiscoveryPage({
   searchParams,
 }: {
   searchParams: Promise<{
     platform?: string;
+    service?: string;
     niche?: string;
     language?: string;
     before?: string;
@@ -119,25 +53,45 @@ export default async function DiscoveryPage({
 }) {
   const { client, memberId } = await requireMember();
   const rawParams = await searchParams;
+  const activeServices = (rawParams.service ?? "")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter((s) => ALLOWED_SERVICES.has(s));
   const filters = discoveryFilters(rawParams);
   const { platform, niche, language, cursor } = filters;
-  const [{ posts, error, next, hasOAuth, connectedPlatforms }, balance] = await Promise.all([
+  const [{ posts: allPosts, error, next, hasOAuth, connectedPlatforms }, balance] = await Promise.all([
     readDiscovery(client, memberId, filters),
     readBalance(client, memberId),
   ]);
-  const connectedPlatformChoices = Object.fromEntries(
-    connectedPlatforms
-      .filter((key): key is keyof typeof platforms => Object.hasOwn(platforms, key))
-      .map((key) => [key, platforms[key]]),
-  ) as Partial<typeof platforms>;
+  const posts = allPosts.filter((post) => postMatchesServices(post.requested_services, activeServices));
+
+  const activePlatformTab: "all" | "instagram" | "youtube" | "facebook" =
+    platform === "instagram" || platform === "youtube" || platform === "facebook"
+      ? platform
+      : "all";
+  const isSelectedPlatformDisconnected =
+    activePlatformTab !== "all" && !connectedPlatforms.includes(activePlatformTab);
+  const selectedPlatformLabel =
+    activePlatformTab === "instagram"
+      ? "Instagram"
+      : activePlatformTab === "youtube"
+        ? "YouTube"
+        : "Facebook";
+  const selectedPlatformConnectHref =
+    activePlatformTab === "instagram"
+      ? "/api/integrations/meta/instagram/connect"
+      : activePlatformTab === "youtube"
+        ? "/api/integrations/google/youtube/connect"
+        : "/api/integrations/meta/facebook/connect";
 
   const filtersQuery = new URLSearchParams();
   if (platform) filtersQuery.set("platform", platform);
+  if (activeServices.length > 0) filtersQuery.set("service", activeServices.join(","));
   if (niche) filtersQuery.set("niche", niche);
   if (language) filtersQuery.set("language", language);
   const nextQuery = new URLSearchParams(filtersQuery);
   if (next) nextQuery.set("before", next);
-  const hasFilters = Boolean(platform || niche || language);
+  const hasFilters = Boolean(platform || niche || language || activeServices.length > 0);
 
   return (
     <section>
@@ -149,11 +103,7 @@ export default async function DiscoveryPage({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
-          {balance.data && (
-            <Link href="/wallet" className={`${ui.pill} no-underline py-1.5 px-3 text-[0.86rem] tabular-nums`}>
-              {balance.data.available} coins
-            </Link>
-          )}
+          {balance.data && <DiscoverCoinPill initialBalance={balance.data.available} />}
           <Link className={ui.btnPrimary} href="/listings#new-listing">
             <Icon name="add" size={18} /> Add a post
           </Link>
@@ -173,6 +123,8 @@ export default async function DiscoveryPage({
           </Link>
         </div>
       )}
+
+      <DiscoverNoticeBanner />
 
       <StatusMessage
         status={rawParams.status}
@@ -195,239 +147,98 @@ export default async function DiscoveryPage({
         }}
       />
 
-      <form
-        action="/discover"
-        className="mb-6 flex flex-wrap items-end gap-3 rounded-xl border border-line bg-paper p-4 shadow-xs"
+      <DiscoverServiceBar
+        activePlatform={activePlatformTab}
+        activeServices={activeServices}
+        niche={niche}
+        language={language}
       >
-        <div className="min-w-[160px] flex-1">
-          <label htmlFor="filter-platform" className="mb-1.5 block text-xs font-semibold text-muted">
-            Platform
-          </label>
-          <div className="relative">
-            <select
-              id="filter-platform"
-              name="platform"
-              defaultValue={platform ?? ""}
-              disabled={connectedPlatforms.length === 0}
-              className="h-[40px] w-full appearance-none rounded-lg border border-field-line bg-paper pl-3.5 pr-9 text-sm font-medium text-ink transition-colors hover:border-ink/40 focus:border-accent focus:outline-2 focus:outline-offset-0 focus:outline-accent/20 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              <option value="">{connectedPlatforms.length ? "All connected" : "No connected platform"}</option>
-              {Object.entries(connectedPlatformChoices).map(([value, label]) => (
-                <option key={value} value={value}>{label}</option>
-              ))}
-            </select>
-            <svg
-              aria-hidden="true"
-              className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted"
-              viewBox="0 0 20 20"
-              fill="none"
-            >
-              <path d="M5.5 7.75L10 12.25L14.5 7.75" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
+
+      {isSelectedPlatformDisconnected ? (
+        <div className={`${ui.card} my-4 flex flex-wrap items-center justify-between gap-4`}>
+          <div className="flex items-center gap-3">
+            <div className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-line bg-page">
+              <PlatformIcon platform={activePlatformTab} size={22} />
+            </div>
+            <div>
+              <h2 className="m-0 text-base font-bold text-ink">
+                Please connect your {selectedPlatformLabel} account
+              </h2>
+              <p className="m-0 mt-0.5 text-sm text-muted">
+                {`Connect your ${selectedPlatformLabel} account to view and complete ${selectedPlatformLabel} orders.`}
+              </p>
+            </div>
           </div>
+          <a className={ui.btnPrimary} href={selectedPlatformConnectHref}>
+            Connect {selectedPlatformLabel}
+          </a>
         </div>
-
-        <div className="min-w-[160px] flex-1">
-          <label htmlFor="filter-niche" className="mb-1.5 block text-xs font-semibold text-muted">
-            Niche
-          </label>
-          <div className="relative">
-            <select
-              id="filter-niche"
-              name="niche"
-              defaultValue={niche ?? ""}
-              className="h-[40px] w-full appearance-none rounded-lg border border-field-line bg-paper pl-3.5 pr-9 text-sm font-medium text-ink transition-colors hover:border-ink/40 focus:border-accent focus:outline-2 focus:outline-offset-0 focus:outline-accent/20"
-            >
-              <option value="">All niches</option>
-              {Object.entries(niches).map(([value, label]) => (
-                <option key={value} value={value}>{label}</option>
-              ))}
-            </select>
-            <svg
-              aria-hidden="true"
-              className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted"
-              viewBox="0 0 20 20"
-              fill="none"
-            >
-              <path d="M5.5 7.75L10 12.25L14.5 7.75" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </div>
-        </div>
-
-        <div className="min-w-[160px] flex-1">
-          <label htmlFor="filter-language" className="mb-1.5 block text-xs font-semibold text-muted">
-            Language
-          </label>
-          <div className="relative">
-            <select
-              id="filter-language"
-              name="language"
-              defaultValue={language ?? ""}
-              className="h-[40px] w-full appearance-none rounded-lg border border-field-line bg-paper pl-3.5 pr-9 text-sm font-medium text-ink transition-colors hover:border-ink/40 focus:border-accent focus:outline-2 focus:outline-offset-0 focus:outline-accent/20"
-            >
-              <option value="">All languages</option>
-              {Object.entries(languages).map(([value, label]) => (
-                <option key={value} value={value}>{label}</option>
-              ))}
-            </select>
-            <svg
-              aria-hidden="true"
-              className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted"
-              viewBox="0 0 20 20"
-              fill="none"
-            >
-              <path d="M5.5 7.75L10 12.25L14.5 7.75" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button className={`${ui.btnPrimary} h-[40px] px-5`}>Apply</button>
-          {hasFilters && <Link className={`${ui.btnSecondary} h-[40px] px-4`} href="/discover">Clear</Link>}
-        </div>
-      </form>
-
-      {error ? (
+      ) : error ? (
         <p className="mb-4 rounded-xl bg-error-wash px-4 py-3 text-[0.92rem] font-semibold text-error" role="alert">
           Could not load posts. Refresh to try again.
         </p>
       ) : (
         <>
           {!posts.length && (
-            <div className={`${ui.card} my-4`}>
-              <h2 className="mb-1 text-xl">{hasFilters ? "No matching posts" : "No posts to discover yet"}</h2>
-              <p className="mb-4 text-muted">
+            <div className="flex flex-col items-center justify-center px-4 py-16 text-center">
+              <div className="mb-3.5 flex size-12 items-center justify-center rounded-2xl border border-line bg-paper text-muted shadow-xs">
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="size-5"
+                >
+                  <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+                  <path d="m3.3 7 8.7 5 8.7-5" />
+                  <path d="M12 22V12" />
+                </svg>
+              </div>
+              <h2 className="m-0 text-base font-bold text-ink">No orders available</h2>
+              <p className="m-0 mt-1 max-w-sm text-sm text-muted">
                 {hasFilters
-                  ? "Try clearing or changing your platform, niche or language filters."
-                  : "Published posts from other creators will appear here. Your own posts appear under Listings."}
+                  ? "No active orders match this filter right now. Try another service or check back soon."
+                  : "New orders from creators will appear here soon."}
               </p>
-              {hasFilters ? (
-                <Link className={ui.btnSecondary} href="/discover">Clear filters</Link>
-              ) : (
-                <Link className={ui.btnSecondary} href="/listings#new-listing">
-                  <Icon name="add" size={17} /> Share your first post
-                </Link>
-              )}
             </div>
           )}
 
-          <ul className="m-0 grid list-none grid-cols-1 gap-5 p-0 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <ul className="m-0 grid list-none grid-cols-1 gap-3.5 p-0 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {posts.map((post) => {
               const platformLabel = platforms[readChoice(platforms, post.platform) ?? "youtube"];
+              const nicheLabel = niches[readChoice(niches, post.niche) ?? "other"];
+              const languageLabel = languages[readChoice(languages, post.language) ?? "other"];
               const feedbackOnly = isFeedbackOnlyPlatform(post.platform);
               return (
-                <li key={post.id} className={`${ui.card} flex flex-col gap-3 p-4`}>
-                  <a
-                    href={post.canonical_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="group relative block overflow-hidden rounded-xl border border-line bg-sky/40"
-                  >
-                    {post.preview_url ? (
-                      /* eslint-disable-next-line @next/next/no-img-element */
-                      <img
-                        src={post.preview_url}
-                        alt={post.title}
-                        className="aspect-[4/3] w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
-                        loading="lazy"
-                      />
-                    ) : (
-                      <div className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-2 px-4 text-center">
-                        <PlatformIcon platform={post.platform} size={28} />
-                        <span className={ui.pill}>{platformLabel}</span>
-                        <span className="text-xs font-medium text-muted">Click to open original post</span>
-                      </div>
-                    )}
-                  </a>
-
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className={ui.pill}>
-                      <PlatformIcon platform={post.platform} size={13} />
-                      {platformLabel}
-                    </span>
-                    <span className={`${ui.pill} bg-mint text-success`}>
-                      +2 coins
-                    </span>
-                  </div>
-
-                  <div>
-                    <h3 className="m-0 line-clamp-2 text-[1rem] leading-snug">{post.title}</h3>
-                    <p className="m-0 mt-1 text-xs font-medium text-muted">
-                      {niches[readChoice(niches, post.niche) ?? "other"]} ·{" "}
-                      {languages[readChoice(languages, post.language) ?? "other"]}
-                      {post.creator_name ? ` · By ${post.creator_name}` : ""}
-                    </p>
-                  </div>
-
-                  <div className="mt-auto grid gap-2 pt-1">
-                    {feedbackOnly ? (
-                      post.my_feedback_status ? (
-                        <div className="rounded-xl bg-mint px-3 py-2 text-xs font-semibold text-success">
-                          Feedback rewarded (+2 coins) · {post.feedbacks} total
-                        </div>
-                      ) : (
-                        <form className="grid gap-2" action={engage}>
-                          <input type="hidden" name="campaign_id" value={post.id} />
-                          <input type="hidden" name="action_kind" value="in_app_feedback" />
-                          <input
-                            className={`${ui.input} min-h-[36px] text-xs`}
-                            name="feedback_text"
-                            placeholder="Write genuine feedback (10+ chars)…"
-                            minLength={10}
-                            maxLength={500}
-                            required
-                            disabled={!hasOAuth}
-                          />
-                          <SubmitButton busy="Submitting…" disabled={!hasOAuth}>
-                            Post feedback +2 ({post.feedbacks})
-                          </SubmitButton>
-                        </form>
-                      )
-                    ) : (
-                      <div className="grid grid-cols-2 gap-2">
-                        <form action={engage}>
-                          <input type="hidden" name="campaign_id" value={post.id} />
-                          <input type="hidden" name="action_kind" value="eligible_like" />
-                          <input type="hidden" name="platform" value={post.platform} />
-                          <input type="hidden" name="provider_media_id" value={post.provider_media_id ?? ""} />
-                          <SubmitButton
-                            variant={post.my_like_status ? "secondary" : "primary"}
-                            busy="Saving…"
-                            disabled={!hasOAuth || Boolean(post.my_like_status)}
-                          >
-                            {actionLabel("Like", post.my_like_status, post.likes)}
-                          </SubmitButton>
-                        </form>
-                        <form action={engage}>
-                          <input type="hidden" name="campaign_id" value={post.id} />
-                          <input type="hidden" name="action_kind" value="eligible_share" />
-                          <SubmitButton
-                            variant="secondary"
-                            busy="Saving…"
-                            disabled={!hasOAuth || Boolean(post.my_share_status)}
-                          >
-                            {actionLabel("Share", post.my_share_status, post.shares)}
-                          </SubmitButton>
-                        </form>
-                      </div>
-                    )}
-
-                    <div className="flex items-center justify-between gap-2 pt-0.5">
-                      <a
-                        className="inline-flex items-center gap-1 text-[0.83rem] font-bold text-accent no-underline hover:underline"
-                        href={post.canonical_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        Open original <Icon name="external" size={14} />
-                      </a>
-                      <Link className={`${ui.subtleLink} min-h-[32px] text-[0.8rem]`} href={`/report?listing=${post.id}`}>
-                        <Icon name="flag" size={13} />
-                        <span>Report</span>
-                      </Link>
-                    </div>
-                  </div>
-                </li>
+                <DiscoverPostCard
+                  key={post.id}
+                  hasOAuth={hasOAuth}
+                  post={{
+                    id: post.id,
+                    title: post.title,
+                    canonical_url: post.canonical_url,
+                    platform: post.platform,
+                    platformLabel,
+                    nicheLabel,
+                    languageLabel,
+                    creator_name: post.creator_name,
+                    creator_avatar_url: post.creator_avatar_url ?? null,
+                    preview_url: post.preview_url,
+                    provider_media_id: post.provider_media_id ?? null,
+                    feedbackOnly,
+                    likes: post.likes,
+                    shares: post.shares,
+                    feedbacks: post.feedbacks,
+                    my_like_status: post.my_like_status,
+                    my_share_status: post.my_share_status,
+                    my_feedback_status: post.my_feedback_status,
+                    my_subscribe_status: post.my_subscribe_status ?? null,
+                    requested_services: post.requested_services ?? [],
+                  }}
+                />
               );
             })}
           </ul>
@@ -440,6 +251,7 @@ export default async function DiscoveryPage({
           )}
         </>
       )}
+      </DiscoverServiceBar>
     </section>
   );
 }

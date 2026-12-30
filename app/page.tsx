@@ -1,8 +1,13 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { getMember } from "@/lib/identity/member";
 import { ui } from "./ui";
 import { Icon } from "./ui-icon";
 
-export default function Home() {
+export default async function Home() {
+  const member = await getMember();
+  if (member.status === "active" || member.status === "forbidden") redirect("/dashboard");
+
   return (
     <section
       className="my-4 grid grid-cols-1 items-center gap-8 rounded-[26px] bg-sky p-6 sm:my-8 sm:p-12 md:grid-cols-[minmax(0,1.05fr)_minmax(0,0.75fr)] md:gap-16 lg:my-12 lg:p-20"

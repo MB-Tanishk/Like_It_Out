@@ -1,4 +1,5 @@
 import { ui } from "@/app/ui";
+import { CoinIcon } from "@/app/coin-icon";
 import { readBalance, readWalletHistory } from "@/lib/credits/wallet";
 import { requireMember } from "@/lib/identity/require-member";
 
@@ -70,9 +71,10 @@ export default async function WalletPage() {
         <div className="mb-6 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
           <div className={`${ui.card} xl:col-span-2`}>
             <p className="m-0 text-xs font-semibold text-muted">Available balance</p>
-            <strong className="mt-2 block text-[2.4rem] leading-none font-bold tracking-tight tabular-nums text-ink">
+            <strong className="mt-2 inline-flex items-center gap-2.5 text-[2.4rem] leading-none font-bold tracking-tight tabular-nums text-ink">
+              <CoinIcon size={30} />
               {balance.data.available}
-              <span className="ml-2 text-base font-medium text-muted">coins</span>
+              <span className="text-base font-medium text-muted">coins</span>
             </strong>
           </div>
           <div className={ui.card}>
