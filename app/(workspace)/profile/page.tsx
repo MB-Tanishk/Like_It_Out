@@ -56,11 +56,11 @@ async function saveProfile(form: FormData) {
 export default async function ProfilePage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; instagram?: string; youtube?: string }>;
+  searchParams: Promise<{ status?: string; instagram?: string; youtube?: string; facebook?: string }>;
 }) {
   const { client, memberId, userMetadata } = await requireMember();
-  const { status, instagram, youtube } = await searchParams;
-  const [{ data, error }, igConnection, ytConnection, balance] = await Promise.all([
+  const { status, instagram, youtube, facebook } = await searchParams;
+  const [{ data, error }, igConnection, ytConnection, fbConnection, balance] = await Promise.all([
     client.from("creator_profiles").select("*").eq("user_id", memberId).maybeSingle(),
     client
       .from("social_connections")
@@ -74,6 +74,12 @@ export default async function ProfilePage({
       .eq("user_id", memberId)
       .eq("provider", "youtube")
       .maybeSingle(),
+    client
+      .from("social_connections")
+      .select("provider_user_id, provider_username, account_type, connected_at")
+      .eq("user_id", memberId)
+      .eq("provider", "facebook")
+      .maybeSingle(),
     readBalance(client, memberId),
   ]);
   const metadataProfile = readUserMetadataProfile(userMetadata);
@@ -83,6 +89,7 @@ export default async function ProfilePage({
   const isPublic = Boolean(data?.is_public);
   const igUsername = igConnection.data?.provider_username ?? null;
   const ytUsername = ytConnection.data?.provider_username ?? null;
+  const fbUsername = fbConnection.data?.provider_username ?? null;
 
   return (
     <section className="space-y-5">
@@ -111,6 +118,22 @@ export default async function ProfilePage({
           invalid: "Invalid YouTube connection response. Please try again.",
           unconfigured: "YouTube OAuth is not configured on this environment yet.",
           failed: "Could not update your YouTube connection. Please try again.",
+        }}
+      />
+
+      <StatusMessage
+        status={facebook}
+        messages={{
+          connected: "Facebook Page connected.",
+          disconnected: "Facebook Page disconnected.",
+          denied: "Facebook connection was cancelled.",
+          duplicate: "That Facebook Page is already linked to another Like It Out member.",
+          "no-page":
+            "No Facebook Page was found or selected during login. Make sure you own a Facebook Page and grant access to it.",
+          expired: "Your Facebook connection session expired. Please try again.",
+          invalid: "Invalid Facebook connection response. Please try again.",
+          unconfigured: "Facebook linking is not configured on this environment yet.",
+          failed: "Could not complete Facebook connection. Please try again.",
         }}
       />
 
@@ -414,20 +437,43 @@ export default async function ProfilePage({
                     )}
                   </div>
 
-                  {/* Facebook (Soon) */}
-                  <div className="flex items-center justify-between gap-3 px-5 py-3.5 opacity-70 sm:px-6">
-                    <div className="flex items-center gap-3">
+                  {/* Facebook (Live) */}
+                  <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6">
+                    <div className="flex min-w-0 items-center gap-3">
                       <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-line bg-page">
                         <PlatformIcon platform="facebook" size={20} />
                       </div>
-                      <div>
-                        <p className="m-0 text-sm font-semibold text-ink">Facebook</p>
-                        <p className="m-0 mt-0.5 text-xs text-muted">Page OAuth linking</p>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <p className="m-0 text-sm font-semibold text-ink">Facebook</p>
+                          {fbConnection.data && (
+                            <span className="rounded-full bg-mint px-2 py-0.5 text-[0.66rem] font-semibold text-success">
+                              Connected
+                            </span>
+                          )}
+                        </div>
+                        <p className="m-0 mt-0.5 truncate text-xs text-muted">
+                          {fbConnection.data
+                            ? `${fbUsername ? `${fbUsername} · ` : ""}Page ID ${fbConnection.data.provider_user_id}`
+                            : "Connect your Facebook Page to link posts & engagement"}
+                        </p>
                       </div>
                     </div>
-                    <span className="rounded-full bg-sky px-2.5 py-1 text-[0.7rem] font-semibold text-muted">
-                      Coming soon
-                    </span>
+
+                    {fbConnection.data ? (
+                      <form action="/api/integrations/meta/facebook/disconnect" method="post">
+                        <SubmitButton variant="secondary" busy="Disconnecting…">
+                          Disconnect
+                        </SubmitButton>
+                      </form>
+                    ) : (
+                      <a
+                        className="inline-flex h-[38px] items-center justify-center rounded-lg bg-[#16131E] px-4 text-xs font-semibold text-[#FBF8F3] no-underline transition-colors hover:bg-[#272235]"
+                        href="/api/integrations/meta/facebook/connect"
+                      >
+                        Connect
+                      </a>
+                    )}
                   </div>
                 </div>
               </div>
